@@ -3766,10 +3766,15 @@ function wsCrc32(data){
   return (c^0xffffffff)>>>0;
 }
 function wsSampledCrc32(plain){
+  // 真机按头部载荷长度算（end=1024+payload），明文尾部 TEA 填充字节不计入；
+  // 按 plain.length 算会在 pad>0 时误判好包、生成坏包（明日香/赤刃/v342 实证）
+  const dv=new DataView(plain.buffer,plain.byteOffset,plain.byteLength);
+  const payload=plain.length>=0x10?dv.getUint32(0x0c,true):0;
+  const end=payload>0&&1024+payload<=plain.length?1024+payload:plain.length;
   const parts=[];
-  for(let i=0x400;i<plain.length;i+=0x1000) parts.push(plain[i]);
-  for(let i=0xfff;i<plain.length;i+=0x1000) parts.push(plain[i]);
-  const tail=plain.subarray(Math.floor(plain.length/0x1000)*0x1000);
+  for(let i=0x400;i<end;i+=0x1000) parts.push(plain[i]);
+  for(let i=0xfff;i<end;i+=0x1000) parts.push(plain[i]);
+  const tail=plain.subarray(Math.floor(end/0x1000)*0x1000,end);
   const sampled=new Uint8Array(parts.length+tail.length);
   sampled.set(parts); sampled.set(tail,parts.length);
   return wsCrc32(sampled);
