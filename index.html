@@ -148,6 +148,22 @@
   .modal h3{margin:0 0 10px; font-size:17px}
   .modal p{font-size:14px; line-height:1.7; color:var(--text); opacity:.88; white-space:pre-wrap}
   .modal .row{margin-top:16px}
+  #wsGateModal .row button{min-width:0}
+  #wsGatePass{width:100%; color:var(--text); text-align:center; letter-spacing:.35em;
+    background:linear-gradient(160deg,var(--glass-strong),var(--glass-soft));
+    -webkit-backdrop-filter:blur(14px) saturate(170%);
+    backdrop-filter:blur(14px) saturate(170%);
+    border:1px solid var(--line); border-radius:14px; padding:12px; font-size:18px;
+    box-shadow:inset 0 1px 0 var(--inset)}
+  #wsGateErr{color:var(--bad); font-size:13px; margin:8px 0 0; min-height:18px}
+  #toast{position:fixed; left:50%; bottom:28px; transform:translate(-50%,16px); z-index:60;
+    max-width:calc(100vw - 32px); padding:11px 20px; border-radius:99px; font-size:14px;
+    color:var(--text); text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    background:linear-gradient(160deg,var(--glass-strong),var(--glass));
+    -webkit-backdrop-filter:blur(18px) saturate(180%); backdrop-filter:blur(18px) saturate(180%);
+    border:1px solid var(--line); box-shadow:var(--shadow), inset 0 1px 0 var(--inset);
+    opacity:0; pointer-events:none; transition:opacity .25s, transform .25s}
+  #toast.show{opacity:1; transform:translate(-50%,0)}
   .fwbtn{text-align:left; line-height:1.35}
   .zone{border:1px solid var(--line-soft); border-radius:18px; padding:13px; margin-bottom:10px;
     background:var(--glass-soft);
@@ -1056,6 +1072,20 @@ html[data-theme="light"] .ws-stage{background:radial-gradient(90% 70% at 50% 0%,
     </div>
   </div>
 </div>
+
+<div class="modal" id="wsGateModal" role="dialog" aria-modal="true" aria-labelledby="wsGateTitle">
+  <div class="box glass">
+    <h3 id="wsGateTitle">暂不对外公布</h3>
+    <p>工坊暂不对外公布，请输入访问密码。</p>
+    <input id="wsGatePass" type="password" inputmode="numeric" autocomplete="off" placeholder="访问密码" aria-label="访问密码">
+    <p id="wsGateErr" role="alert"></p>
+    <div class="row">
+      <button id="wsGateCancel">取消</button>
+      <button id="wsGateOk" class="primary">进入工坊</button>
+    </div>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script>
 "use strict";
@@ -5027,7 +5057,54 @@ function initWorkshop(){
 }
 
 
+const WS_GATE_KEY='ninebot-ws-unlocked';
+let wsGateSession=false, toastTimer=null;
+function wsUnlocked(){
+  if(wsGateSession) return true;
+  try{ return localStorage.getItem(WS_GATE_KEY)==='1'; }catch(e){ return false; }
+}
+function showToast(msg){
+  const t=$('toast'); if(!t) return;
+  t.textContent=msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.classList.remove('show'),2200);
+}
+function wsGateHash(s){
+  let h=5381; const t='ninebot-ws:'+s;
+  for(let i=0;i<t.length;i++) h=((h<<5)+h+t.charCodeAt(i))>>>0;
+  return h;
+}
+function openWsGate(){
+  const m=$('wsGateModal'), input=$('wsGatePass'), err=$('wsGateErr');
+  input.value=''; err.textContent='';
+  m.classList.add('open');
+  setTimeout(()=>input.focus(),50);
+  const close=()=>{
+    m.classList.remove('open');
+    $('wsGateOk').onclick=null; $('wsGateCancel').onclick=null;
+    input.onkeydown=null; m.onclick=null;
+  };
+  const submit=()=>{
+    if(wsGateHash(input.value.trim())===1893242856){
+      wsGateSession=true;
+      try{ localStorage.setItem(WS_GATE_KEY,'1'); }catch(e){}
+      close(); showPage('workshop');
+    }else{
+      err.textContent='密码错误，工坊暂不对外公布。';
+      input.value=''; input.focus();
+    }
+  };
+  const cancel=()=>{ close(); showToast('暂不对外公布'); };
+  $('wsGateOk').onclick=submit;
+  $('wsGateCancel').onclick=cancel;
+  input.onkeydown=e=>{
+    if(e.key==='Enter'){ e.preventDefault(); submit(); }
+    else if(e.key==='Escape') cancel();
+  };
+  m.onclick=e=>{ if(e.target===m) cancel(); };
+}
 function showPage(name){
+  if(name==='workshop'&&!wsUnlocked()){ openWsGate(); return; }
   document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+name));
   document.querySelectorAll('#tabs button').forEach(b=>{
     const active=b.dataset.page===name;
@@ -5069,6 +5146,7 @@ function initPages(){
   let saved='home';
   try{ saved=localStorage.getItem('ninebot-page')||'home'; }catch(e){}
   if(!map['page-'+saved]) saved='home';
+  if(saved==='workshop'&&!wsUnlocked()) saved='home';
   showPage(saved);
 }
 

@@ -351,4 +351,15 @@ assert.ok(html.includes('(!cfg.glass&&!cfg.framedMenu)'), '菜单嵌入允许分
 assert.ok(html.includes('_FramedMenu') && html.includes('NbMenu 二级菜单已嵌入，未实车验证'), '分框菜单文件名与未验证标注');
 assert.ok(html.includes("theme==='asuka'&&$('wsMenu').checked&&!wsFramedMenu()"), '分框菜单不冒充 RGB 描述符调色');
 
+
+// 采样 CRC 按载荷长度算，TEA 填充字节不计入（明日香 pad=1 实证，旧公式误判好包）
+assert.ok(html.includes('1024+payload<=plain.length?1024+payload:plain.length'), '采样CRC按载荷末端算');
+assert.ok(!html.includes('plain.subarray(Math.floor(plain.length/0x1000)*0x1000)'), '采样CRC不再按明文全长算');
+
+// 工坊密码门：未解锁点击提示暂不对外公布，解锁状态本机记住
+assert.ok(html.includes('id="wsGateModal"') && html.includes('暂不对外公布'), '工坊密码弹窗');
+assert.ok(html.includes("name==='workshop'&&!wsUnlocked()"), '工坊页签门禁');
+assert.ok(html.includes("'ninebot-ws-unlocked'"), '工坊解锁状态持久化');
+assert.ok(html.includes("saved==='workshop'&&!wsUnlocked()"), '未解锁恢复页面回首页');
+
 console.log('protocol.test.mjs: all assertions passed');
