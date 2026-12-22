@@ -1,0 +1,22 @@
+name: 上游版本检查
+on:
+  schedule:
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+permissions:
+  issues: write
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检查上游 NinebotDebug 是否更新
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          code=$(curl -s https://raw.githubusercontent.com/EVWD1337/NinebotDebug/main/version.json | python3 -c "import sys,json;print(json.load(sys.stdin)['versionCode'])")
+          echo "上游 versionCode=$code（网页版目录基于 85）"
+          if [ "$code" -gt 85 ]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" \
+              --title "上游 NinebotDebug 已更新（versionCode $code），网页版固件目录需同步" \
+              --body "上游版本已超过网页版目录基线 v2.9.1（versionCode 85），当前为 $code。请检查新固件/新车型并更新 index.html 目录。" || true
+          fi
