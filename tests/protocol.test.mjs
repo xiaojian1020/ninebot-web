@@ -398,5 +398,6 @@ assert.ok(html.includes('已取消写入仪表电压档位，未发送'), '取�
 assert.ok(html.includes("'写入仪表电压档位失败',bfgStatus"), '仪表电压写入失败显示在校准页');
 assert.ok(html.includes("'写入 Profile 失败',bfgStatus"), 'Profile写入失败显示在校准页');
 assert.ok(html.includes('四项版本未全部命中白名单'), '白名单拦截说明原因');
+assert.ok(html.includes('可能断电保持，但断电保持未实车验证'), '仪表电压持久化未验证标注');
 
 console.log('protocol.test.mjs: all assertions passed');

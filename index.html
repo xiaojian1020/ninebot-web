@@ -634,7 +634,7 @@ html[data-theme="light"] .ws-stage{background:radial-gradient(90% 70% at 50% 0%,
     <div class="row" style="margin-top:10px">
       <button id="btnBfgWriteDis" disabled>写入仪表电压档位</button>
     </div>
-    <p class="note">仅当仪表 / 彩屏 / 中控 / 计量模块四项固件版本全部命中白名单时才允许写入，确认需等待 30 秒。</p>
+    <p class="note">原版标注为持久配置，可能断电保持，但断电保持未实车验证，且有计量模块损坏案例。仅当仪表 / 彩屏 / 中控 / 计量模块四项固件版本全部命中白名单时才允许写入，确认需等待 30 秒。写入后关空开再读取，才能确认这台车是否保持。</p>
   </div>
 </div>
 
@@ -3205,7 +3205,7 @@ async function bfgWriteDisVoltage(){
   const extraWarn=!Bfg.disObserved(currentRaw)||!Bfg.disObserved(targetRaw);
   const ok=await timedConfirm('写入仪表电压档位',
     `仪表配置 0x${currentRaw.toString(16).toUpperCase().padStart(2,'0')} → 0x${targetRaw.toString(16).toUpperCase().padStart(2,'0')}（${voltage}V）。\n\n`+
-    '这是实验性写入，关空开/断电后可能恢复原配置。写入只发一次，之后自动回读。'+
+    '这是实验性持久配置写入，可能断电保持，但未实车验证，且有计量模块损坏案例。写入只发一次，之后自动回读；关空开后请重新读取确认是否保持。'+
     (extraWarn?'\n\n该仪表配置值不在已观测范围内，未经验证。':''),
     30,'我理解风险，确认写入仪表电压档位');
   if(!ok){ bfgStatus('已取消写入仪表电压档位，未发送。'); return; }
@@ -3224,7 +3224,7 @@ async function bfgWriteDisVoltage(){
     if(after!==targetRaw)
       throw new Error('仪表配置连续回读仍与目标不一致，请重新连接读取当前配置');
     saveLastSetting(client.identity.serial,{dis92:targetRaw});
-    bfgStatus('仪表电压配置已回读为目标值；关空开/断电后若恢复，重新读取会提示。正在重新读取参数…');
+    bfgStatus('仪表电压配置已回读为目标值；是否断电保持未实车验证，关空开后重新读取确认。正在重新读取参数…');
     renderBfg(await readBfgAll());
   },'写入仪表电压档位失败',bfgStatus);
 }
