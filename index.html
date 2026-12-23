@@ -605,6 +605,7 @@ html[data-theme="light"] .ws-stage{background:radial-gradient(90% 70% at 50% 0%,
   <div class="row" style="margin-bottom:10px">
     <button id="btnBfgRead" class="primary">读取电量参数</button>
   </div>
+  <div class="field"><label>自动恢复</label><span class="switch"><input type="checkbox" id="autoRestoreToggle" aria-label="连接后自动恢复电量档位和电流"><i></i></span><span class="note">打开后每次连接认证自动重写上次电量档位/电流（关空开恢复后不用手动）</span></div>
   <div class="kv"><span>通信模式</span><b id="bfgMode">未读取</b></div>
   <div class="kv"><span>Profile（电压 / 容量档）</span><b id="bfgProfile">—</b></div>
   <div class="kv"><span>SOC</span><b id="bfgSoc">—</b></div>
@@ -2537,6 +2538,7 @@ async function doConnect(unfiltered, existingDevice){
       try{
         await client.login(identity, key);
         setStatus('认证成功，可以写入固件。');
+        await autoRestoreSettings();
       }catch(e){
         setStatus('保存密钥认证失败：'+errText(e,'车辆未响应或密钥不匹配')+'。可重新临时配对。');
       }
@@ -2587,6 +2589,7 @@ async function doPair(){
     setStatus(persisted
       ?'配对及车辆认证成功，密钥已保存在本机浏览器。'
       :'配对及车辆认证成功，但密钥保存到本机失败，仅保留在本次页面会话，刷新后需重新配对。');
+    await autoRestoreSettings();
   }catch(e){
     setStatus('配对失败：'+errText(e,'车辆未响应或配对被取消'));
   }finally{
@@ -3011,6 +3014,44 @@ function saveLastSetting(serial,patch){
   all[serial]={...(all[serial]||{}),...patch,ts:Date.now()};
   try{ localStorage.setItem(LAST_SET_KEY,JSON.stringify(all)); }catch(e){}
 }
+async function autoRestoreSettings(){
+  try{
+    if(localStorage.getItem('ninebot-auto-restore')!=='1') return;
+  }catch(e){ return; }
+  if(!client.authenticated||!client.identity||otaInProgress||panelBusy) return;
+  const serial=client.identity.serial, saved=lastSetting(serial);
+  if(!saved||(saved.bfgProfile===undefined&&saved.current===undefined)) return;
+  const done=[];
+  try{
+    if(saved.bfgProfile!==undefined&&!/^N/i.test(serial)){
+      const cur=await client.readRegister(BFG_BOARD,0x00,1,4500);
+      if(cur!==saved.bfgProfile){
+        const r=await readBfgAll(); renderBfg(r);
+        if(r.decision.writeSupported){
+          await client.writeRegister(BFG_BOARD,0x00,new Uint8Array([saved.bfgProfile]),2400);
+          let after=-1;
+          for(let i=0;i<4;i++){ await sleep(i===0?800:1000); after=await client.readRegister(BFG_BOARD,0x00,1,4500); if(after===saved.bfgProfile) break; }
+          if(after===saved.bfgProfile){ done.push('电量档位 0x'+saved.bfgProfile.toString(16).toUpperCase().padStart(2,'0')); renderBfg(await readBfgAll()); }
+          else log('自动恢复电量档位回读不一致，当前 0x'+after.toString(16).toUpperCase());
+        }else log('自动恢复电量档位跳过：通信组合未验证');
+      }
+    }
+    if(saved.current>=40&&saved.current<=85){
+      const v=await client.readRegister(DIS_BOARD,0xA6,2,4000);
+      if(v>=40&&v<=85&&v!==saved.current){
+        await client.writeRegister(DIS_BOARD,0xA6,new Uint8Array([saved.current&0xFF,0]),2000);
+        const back=await client.readRegister(DIS_BOARD,0xA6,2,3000);
+        if(back===saved.current){
+          currentDetectedSerial=serial;
+          $('currentState').textContent=back+' A'; $('currentRange').value=back; $('currentValue').textContent=back+' A';
+          $('btnCurrentRestore').style.display='none';
+          done.push('电流 '+back+'A');
+        }else log('自动恢复电流回读为 '+back+'A');
+      }
+    }
+    if(done.length){ setStatus('已自动恢复校准：'+done.join('、')+'。'); log('自动恢复校准：'+done.join('、')); }
+  }catch(e){ log('自动恢复校准失败：'+errText(e,'车辆未响应')); }
+}
 function timedConfirm(title,body,seconds,checkLabel){
   return new Promise(resolve=>{
     $('modalTitle').textContent=title;
@@ -3191,6 +3232,11 @@ function initBfg(){
     setStatus('电量参数读取完成，本次没有写入。');
   },'读取电量参数失败');
   initCurrent();
+  try{ $('autoRestoreToggle').checked=localStorage.getItem('ninebot-auto-restore')==='1'; }catch(e){}
+  $('autoRestoreToggle').onchange=e=>{
+    try{ localStorage.setItem('ninebot-auto-restore',e.target.checked?'1':'0'); }catch(err){}
+    log('连接后自动恢复校准：'+(e.target.checked?'开':'关'));
+  };
   $('btnBfgWriteProfile').onclick=bfgWriteProfile;
   $('btnBfgWriteDis').onclick=bfgWriteDisVoltage;
 }

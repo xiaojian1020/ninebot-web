@@ -105,6 +105,9 @@ x.saveLastSetting('TESTSN12345678', { current: 85, bfgProfile: 0x50 });
 assert.equal(x.lastSetting('TESTSN12345678').current, 85, '记住上次电流');
 assert.equal(x.lastSetting('TESTSN12345678').bfgProfile, 0x50, '记住上次 Profile');
 assert.equal(x.lastSetting('OTHERSN0000000'), null, '按 SN 隔离上次设置');
+assert.ok(html.includes('id="autoRestoreToggle"'), '自动恢复开关');
+assert.ok(html.includes('async function autoRestoreSettings()'), '自动恢复函数');
+assert.ok((html.match(/await autoRestoreSettings\(\);/g)||[]).length>=2, '登录与配对后自动恢复');
 
 // 救砖固件列表只提供恢复原厂固件：DIS 15 + TFT 5，不列改装/主题/解速/临时兼容包；另保留自定义 .bin 入口
 const rescueDis = x.rescueCatalog('DIS'), rescueTft = x.rescueCatalog('TFT');
