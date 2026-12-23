@@ -1156,6 +1156,44 @@ function log(msg){
 }
 function setStatus(msg){ msg=displayText(msg); $('status').textContent=msg; log(msg); }
 
+// 下载 .bin：Bluefy/WKWebView 不认未挂载的 a[download]+blob 点击（点了没反应）。
+// iOS 优先系统分享面板保存到「文件」，其余浏览器用挂载到页面的 a[download]。
+function isAppleTouchBrowser(){
+  const ua=navigator.userAgent||'';
+  return /iPhone|iPad|iPod|Bluefy/i.test(ua)||
+    (navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+}
+async function downloadBin(data,name){
+  const blob=new Blob([data],{type:'application/octet-stream'});
+  if(isAppleTouchBrowser()&&navigator.share&&typeof File!=='undefined'){
+    for(const type of ['application/octet-stream','']){
+      let file;
+      try{ file=new File([blob],name,type?{type}:undefined); }catch(e){ continue; }
+      if(navigator.canShare&&!navigator.canShare({files:[file]})) continue;
+      try{
+        setStatus('正在打开保存面板，请选「存储到文件」：'+name);
+        await navigator.share({files:[file],title:name});
+        setStatus('已保存：'+name);
+        return true;
+      }catch(e){
+        if(e&&e.name==='AbortError'){ setStatus('已取消保存，可再点下载：'+name); return false; }
+        log('系统分享保存失败，改用浏览器下载：'+errText(e,'分享失败'));
+        break;
+      }
+    }
+  }
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url; a.download=name; a.rel='noopener';
+  a.style.display='none';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setStatus('已开始下载：'+name+'（Bluefy 若无反应，请再点一次并选存储到文件）');
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  return true;
+}
+
 
 function md5(input){
   const S=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
@@ -4944,11 +4982,8 @@ function initWorkshop(){
       log('氮气条补丁生成失败：'+errText(err,'生成失败')); }
   };
   $('wsNosDownload').onclick=()=>{
-    if(!wsNosGenerated) return;
-    const a=document.createElement('a');
-    a.href=URL.createObjectURL(new Blob([wsNosGenerated.data],{type:'application/octet-stream'}));
-    a.download=wsNosGenerated.name; a.click();
-    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    if(!wsNosGenerated){ setStatus('请先生成补丁固件，再下载。'); return; }
+    downloadBin(wsNosGenerated.data,wsNosGenerated.name);
   };
   $('wsNosFlash').onclick=async()=>{
     try{
@@ -4965,11 +5000,8 @@ function initWorkshop(){
     catch(e){ setStatus('主题固件生成失败：'+errText(e,'生成失败')); log('主题工坊生成失败：'+errText(e,'生成失败')); }
   };
   $('wsDownload').onclick=()=>{
-    if(!wsGenerated) return;
-    const a=document.createElement('a');
-    a.href=URL.createObjectURL(new Blob([wsGenerated.data],{type:'application/octet-stream'}));
-    a.download=wsGenerated.name; a.click();
-    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    if(!wsGenerated){ setStatus('请先生成固件，再下载。'); return; }
+    downloadBin(wsGenerated.data,wsGenerated.name);
   };
   $('wsFlash').onclick=async()=>{
     try{
@@ -5184,8 +5216,8 @@ async function f2zGenAction(write){
     const g=await f2zGenerate();
     $('f2zGenNote').textContent=g.name+' · sha256 '+g.sha.slice(0,16)+'…';
     if(!write){
-      const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([g.data])); a.download=g.name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-      setStatus('灯效包已生成下载。'); return;
+      await downloadBin(g.data,g.name);
+      return;
     }
     if(!await doubleConfirm('DIS 仪表控制器（F2z 110 Max 灯效包）',g.name,g.data.length)) return;
     flashLockKind='DIS'; applyGlobalLock();

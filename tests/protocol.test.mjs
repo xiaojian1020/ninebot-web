@@ -367,4 +367,12 @@ assert.ok(html.includes('let authBusy=false'), 'authBusy锁');
 assert.ok(html.includes('if(!client.identity||authBusy||rescueRunning) return'), 'doPair互斥');
 assert.ok(html.includes('otaInProgress||authBusy||rescueRunning'), '认证中禁用配对按钮');
 
+// Bluefy 下载：iOS 走系统分享保存到文件，普通浏览器 a[download] 必须挂载到页面
+assert.ok(html.includes('async function downloadBin(data,name)'), 'downloadBin下载助手');
+assert.ok(html.includes('navigator.share({files:[file],title:name})'), 'iOS分享保存');
+assert.ok(html.includes('document.body.appendChild(a)'), '下载链接挂载到页面');
+assert.ok(html.includes('downloadBin(wsGenerated.data,wsGenerated.name)'), '工坊下载走downloadBin');
+assert.ok(html.includes('downloadBin(wsNosGenerated.data,wsNosGenerated.name)'), '补丁下载走downloadBin');
+assert.ok(!html.includes('a.download=wsGenerated.name; a.click()'), '旧未挂载下载已删');
+
 console.log('protocol.test.mjs: all assertions passed');
