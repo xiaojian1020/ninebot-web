@@ -388,4 +388,15 @@ assert.ok(html.includes('downloadBin(wsGenerated.data,wsGenerated.name)'), '工�
 assert.ok(html.includes('downloadBin(wsNosGenerated.data,wsNosGenerated.name)'), '补丁下载走downloadBin');
 assert.ok(!html.includes('a.download=wsGenerated.name; a.click()'), '旧未挂载下载已删');
 
+// BFG/仪表电压写入反馈：状态必须显示在校准页，按钮可点说明原因，取消/失败有提示
+assert.ok(html.includes('id="bfgStatus"'), '校准页可见状态行');
+assert.ok(html.includes('function bfgStatus(msg)'), 'bfgStatus同步校准页与首页状态');
+assert.ok(html.includes("b.id==='btnBfgRead'||b.id==='btnBfgWriteProfile'||b.id==='btnBfgWriteDis') b.disabled=otaInProgress||panelBusy"), '写入按钮未读/未认证也可点并提示');
+assert.ok(html.includes('还没读取电量参数，未写入'), '未读取点写入有提示');
+assert.ok(html.includes('未连接认证，未写入'), '未认证点写入有提示');
+assert.ok(html.includes('已取消写入仪表电压档位，未发送'), '取消仪表电压写入有提示');
+assert.ok(html.includes("'写入仪表电压档位失败',bfgStatus"), '仪表电压写入失败显示在校准页');
+assert.ok(html.includes("'写入 Profile 失败',bfgStatus"), 'Profile写入失败显示在校准页');
+assert.ok(html.includes('四项版本未全部命中白名单'), '白名单拦截说明原因');
+
 console.log('protocol.test.mjs: all assertions passed');

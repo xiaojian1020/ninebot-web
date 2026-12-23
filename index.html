@@ -615,6 +615,7 @@ html[data-theme="light"] .ws-stage{background:radial-gradient(90% 70% at 50% 0%,
   <div class="kv"><span>计量模块版本</span><b id="bfgMeterVer">—</b></div>
   <div class="kv"><span>仪表 / 彩屏 / 中控版本</span><b id="bfgVersions">—</b></div>
   <p class="note" id="bfgWarn"></p>
+  <p class="note" id="bfgStatus" role="status" aria-live="polite">先连接认证，再点「读取电量参数」，读取后才能写入。</p>
   <div class="zone">
     <h3>写入 Profile（计量模块）</h3>
     <div class="field"><label>电压档</label>
@@ -2200,7 +2201,7 @@ function updateUi(){
   document.querySelectorAll('#lightingCard button, #mz3Card button, #currentCard button, #bfgCard button').forEach(b=>{
     if(b.id==='btnCapToggle') b.disabled=!panelReady||capEnabled===null;
     else if(b.id==='btnMz3Toggle') b.disabled=!panelReady||mz3Unlocked===null;
-    else if(b.id==='btnBfgWriteProfile'||b.id==='btnBfgWriteDis') b.disabled=!panelReady||!bfgState;
+    else if(b.id==='btnBfgRead'||b.id==='btnBfgWriteProfile'||b.id==='btnBfgWriteDis') b.disabled=otaInProgress||panelBusy;
     else b.disabled=!panelReady;
   });
   applyGlobalLock();
@@ -2677,12 +2678,13 @@ setInterval(()=>{
   }
 },50);
 let panelBusy=false;
-async function panelAction(fn, failPrefix){
-  if(!client.authenticated){ setStatus('请先完成车辆认证。'); return; }
-  if(panelBusy||otaInProgress) return;
+async function panelAction(fn, failPrefix, statusFn){
+  const say=statusFn||setStatus;
+  if(!client.authenticated){ say('请先完成车辆认证。'); return; }
+  if(panelBusy||otaInProgress){ say('正在操作中，请稍候，未重复发送。'); return; }
   panelBusy=true; updateUi();
   try{ await fn(); }
-  catch(e){ setStatus(failPrefix+'：'+errText(e,'车辆未响应，请确认已写入配套固件')); }
+  catch(e){ say(failPrefix+'：'+errText(e,'车辆未响应，请确认已写入配套固件')); }
   finally{ panelBusy=false; updateUi(); }
 }
 
@@ -2916,13 +2918,18 @@ const Bfg={
   },
 };
 let bfgState=null;
+function bfgStatus(msg){
+  msg=displayText(msg);
+  const el=$('bfgStatus'); if(el) el.textContent=msg;
+  setStatus(msg);
+}
 async function readBfgAll(){
   const r={};
-  setStatus('读取 BFG Profile…');
+  bfgStatus('读取 BFG Profile…');
   r.profile=await client.readRegister(BFG_BOARD,0x00,1);
   r.soc=await client.readRegister(BFG_BOARD,0x02,1);
   r.capacity=await client.readRegister(BFG_BOARD,0x1C,2);
-  setStatus('识别通信模式：读取仪表参数…');
+  bfgStatus('识别通信模式：读取仪表参数…');
   r.dashVer=await client.readRegister(DIS_BOARD,0x1A,2);
   r.energyWh=await client.readRegister(DIS_BOARD,0x1E,2);
   r.remaining=await client.readRegister(DIS_BOARD,0x44,2);
@@ -2937,7 +2944,7 @@ async function readBfgAll(){
   const expected=Bfg.expectedCore(r.profile);
   const capacityInvalid=!Bfg.plausibleCap(r.capacity)||(expected>0&&r.capacity!==expected);
   if(!knownMeter||capacityInvalid){
-    setStatus('容量读取异常；兼容模式重复扫描核对容量（只读）…');
+    bfgStatus('容量读取异常；兼容模式重复扫描核对容量（只读）…');
     const REGS=[0x0E,0x0F,0x1A,0x1C,0x1E];
     const readings=[];
     for(const reg of REGS){
@@ -3137,15 +3144,17 @@ function initCurrent(){
   };
 }
 async function bfgWriteProfile(){
-  if(!bfgState){ setStatus('请先读取电量参数。'); return; }
+  if(panelBusy||otaInProgress){ bfgStatus('正在操作中，请稍候，未重复发送。'); return; }
+  if(!client.authenticated||!client.identity){ bfgStatus('未连接认证，未写入。先去首页扫描车辆并完成配对认证，再回来读取后写入。'); return; }
+  if(!bfgState){ bfgStatus('还没读取电量参数，未写入。先点「读取电量参数」。'); return; }
   const r=bfgState, target=syncBfgTarget();
   if(/^N/i.test(client.identity.serial)){
-    setStatus('该序列号以 N 开头，仅允许读取，不发送任何写入指令。'); return;
+    bfgStatus('该序列号以 N 开头，仅允许读取，不发送任何写入指令。'); return;
   }
   if(!r.decision.writeSupported){
-    setStatus('当前通信组合尚未通过写入验证，本次没有发送写入。'); return;
+    bfgStatus('当前通信组合尚未通过写入验证，本次没有发送写入。'); return;
   }
-  if(target===r.profile){ setStatus('目标 Profile 与当前一致，无需写入。'); return; }
+  if(target===r.profile){ bfgStatus('目标 Profile 与当前一致，无需写入。'); return; }
   const meterWarn=r.bfgVer!==0x0286&&r.bfgVer!==0x0429;
   const ok=await timedConfirm('写入 BFG Profile',
     `当前 0x${r.profile.toString(16).toUpperCase().padStart(2,'0')}（${Bfg.nominalVoltage(r.profile)}V / ${Bfg.expectedCore(r.profile)/1000}Ah）`+
@@ -3153,16 +3162,16 @@ async function bfgWriteProfile(){
     '写错电压/容量档会让电量显示不准，并可能影响充电判断。写入只发一次，之后自动回读验证；这是临时写入，回读一致只代表当前生效，关空开/断电后会恢复原档。'+
     (meterWarn?'\n\n计量模块版本 '+Bfg.formatVersion(r.bfgVer)+' 不是已验证版本（2.8.6 / 4.2.9）。':''),
     3,'我确认电压与容量档与实际电池一致');
-  if(!ok) return;
+  if(!ok){ bfgStatus('已取消写入 Profile，未发送。'); return; }
   await panelAction(async()=>{
-    setStatus('正在写入 Profile 0x'+target.toString(16).toUpperCase().padStart(2,'0')+'…');
+    bfgStatus('正在写入 Profile 0x'+target.toString(16).toUpperCase().padStart(2,'0')+'…');
     await client.writeRegister(BFG_BOARD,0x00,new Uint8Array([target]),2400);
     let after=-1;
     for(let attempt=1;attempt<=4;attempt++){
       await sleep(attempt===1?800:1000);
       after=await client.readRegister(BFG_BOARD,0x00,1,4500);
       if(after===target) break;
-      setStatus(`回读仍是 0x${after.toString(16).toUpperCase().padStart(2,'0')}，等待车辆保存后再次回读（${attempt}/4）…`);
+      bfgStatus(`回读仍是 0x${after.toString(16).toUpperCase().padStart(2,'0')}，等待车辆保存后再次回读（${attempt}/4）…`);
     }
     if(after!==target)
       throw new Error(`连续回读仍为 0x${after.toString(16).toUpperCase().padStart(2,'0')}，目标 0x${target.toString(16).toUpperCase().padStart(2,'0')}，请重新读取确认`);
@@ -3171,37 +3180,39 @@ async function bfgWriteProfile(){
       log('BFG 写入后 capacity_core='+cap);
     }
     saveLastSetting(client.identity.serial,{bfgProfile:target});
-    setStatus('Profile 已临时写入并回读确认。关空开/断电后会恢复原档，重新读取会提示并预选上次档位。正在重新读取参数…');
+    bfgStatus('Profile 已临时写入并回读确认。关空开/断电后会恢复原档，重新读取会提示并预选上次档位。正在重新读取参数…');
     renderBfg(await readBfgAll());
-  },'写入 Profile 失败');
+  },'写入 Profile 失败',bfgStatus);
 }
 async function bfgWriteDisVoltage(){
-  if(!bfgState){ setStatus('请先读取电量参数。'); return; }
+  if(panelBusy||otaInProgress){ bfgStatus('正在操作中，请稍候，未重复发送。'); return; }
+  if(!client.authenticated||!client.identity){ bfgStatus('未连接认证，未写入。先去首页扫描车辆并完成配对认证，再回来读取后写入。'); return; }
+  if(!bfgState){ bfgStatus('还没读取电量参数，未写入。先点「读取电量参数」。'); return; }
   const r=bfgState, voltage=+$('bfgDisVoltSel').value;
   if(/^N/i.test(client.identity.serial)){
-    setStatus('该序列号以 N 开头，仅允许读取，不发送任何写入指令。'); return;
+    bfgStatus('该序列号以 N 开头，仅允许读取，不发送任何写入指令。'); return;
   }
   const allow=r.dashVer===0x0259&&r.colorVer===0x0155&&r.centreVer===0x05CA&&r.bfgVer===0x0429;
   if(!allow){
-    setStatus('当前车辆不满足仪表盘写入条件（四项固件版本未全部命中白名单），本次未发送写入指令。');
+    bfgStatus('当前车辆不满足仪表电压写入条件（仪表/彩屏/中控/计量模块四项版本未全部命中白名单），本次未发送写入指令。当前版本：仪表 '+Bfg.formatVersion(r.dashVer)+' / 彩屏 '+Bfg.formatVersion(r.colorVer)+' / 中控 '+Bfg.formatVersion(r.centreVer)+' / 计量 '+Bfg.formatVersion(r.bfgVer)+'。');
     return;
   }
   const currentRaw=r.disConfig&0xFF;
   let targetRaw;
   try{ targetRaw=Bfg.disTarget(currentRaw,voltage); }
-  catch(e){ setStatus(errText(e,'仪表配置无法识别')); return; }
-  if(targetRaw===currentRaw){ setStatus('仪表已是所选电压档位，无需写入。'); return; }
+  catch(e){ bfgStatus(errText(e,'仪表配置无法识别')+'，未写入。'); return; }
+  if(targetRaw===currentRaw){ bfgStatus('仪表已是所选电压档位（'+voltage+'V），无需写入。'); return; }
   const extraWarn=!Bfg.disObserved(currentRaw)||!Bfg.disObserved(targetRaw);
   const ok=await timedConfirm('写入仪表电压档位',
     `仪表配置 0x${currentRaw.toString(16).toUpperCase().padStart(2,'0')} → 0x${targetRaw.toString(16).toUpperCase().padStart(2,'0')}（${voltage}V）。\n\n`+
     '这是实验性写入，关空开/断电后可能恢复原配置。写入只发一次，之后自动回读。'+
     (extraWarn?'\n\n该仪表配置值不在已观测范围内，未经验证。':''),
     30,'我理解风险，确认写入仪表电压档位');
-  if(!ok) return;
+  if(!ok){ bfgStatus('已取消写入仪表电压档位，未发送。'); return; }
   await panelAction(async()=>{
     const nowRaw=(await client.readRegister(DIS_BOARD,0x92,2))&0xFF;
     if(nowRaw!==currentRaw) throw new Error('仪表配置在确认后发生变化，本次未写入，请重新读取');
-    setStatus('正在写入仪表电压配置…');
+    bfgStatus('正在写入仪表电压配置…');
     const payload=new Uint8Array([targetRaw,0x00]);
     await client.writeRegister(DIS_BOARD,0x92,payload,2200);
     let after=-1;
@@ -3213,9 +3224,9 @@ async function bfgWriteDisVoltage(){
     if(after!==targetRaw)
       throw new Error('仪表配置连续回读仍与目标不一致，请重新连接读取当前配置');
     saveLastSetting(client.identity.serial,{dis92:targetRaw});
-    setStatus('仪表电压配置已回读为目标值；关空开/断电后若恢复，重新读取会提示。正在重新读取参数…');
+    bfgStatus('仪表电压配置已回读为目标值；关空开/断电后若恢复，重新读取会提示。正在重新读取参数…');
     renderBfg(await readBfgAll());
-  },'写入仪表电压档位失败');
+  },'写入仪表电压档位失败',bfgStatus);
 }
 function initBfg(){
   const capSel=$('bfgCapSel');
@@ -3229,8 +3240,8 @@ function initBfg(){
   syncBfgTarget();
   $('btnBfgRead').onclick=()=>panelAction(async()=>{
     renderBfg(await readBfgAll());
-    setStatus('电量参数读取完成，本次没有写入。');
-  },'读取电量参数失败');
+    bfgStatus('电量参数读取完成，本次没有写入。现在可选电压/容量档后点写入。');
+  },'读取电量参数失败',bfgStatus);
   initCurrent();
   try{ $('autoRestoreToggle').checked=localStorage.getItem('ninebot-auto-restore')==='1'; }catch(e){}
   $('autoRestoreToggle').onchange=e=>{
