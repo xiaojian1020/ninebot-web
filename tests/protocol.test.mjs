@@ -28,7 +28,7 @@ globalThis.location = { search: '' };
 
 const cut = script.indexOf('(function init(){');
 eval(script.slice(0, cut) +
-  ';globalThis.__x={md5,bytesToHex,Lighting,PowerPeak,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting};');
+  ';globalThis.__x={md5,bytesToHex,Lighting,PowerPeak,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_MIRRORS,FW_CHUNK,FW_PARALLEL};');
 const x = globalThis.__x;
 
 assert.equal(x.bytesToHex(x.md5(new TextEncoder().encode('abc'))),
@@ -431,3 +431,10 @@ assert.ok(html.includes('给曾小健赞赏'), '赞赏二维码说明');
 assert.ok(html.includes("$('sponsorFab').onclick=sponsorOpen"), '点悬浮入口打开二维码');
 assert.ok(html.includes('html.app-mode #sponsorFab'), 'App模式悬浮入口避开底栏');
 console.log('sponsor assertions passed');
+
+assert.equal(x.FW_MIRRORS.length,5,'固件镜像数');
+assert.ok(x.FW_MIRRORS[0]('a b.bin').includes('a%20b.bin'),'本站镜像编码');
+assert.ok(x.FW_MIRRORS[1]('x.bin').startsWith('https://fastly.jsdelivr.net/'),'CDN镜像');
+assert.ok(x.FW_MIRRORS.every(f=>f('x.bin').includes('firmware/')),'镜像路径');
+assert.equal(x.FW_CHUNK,262144,'分片大小');
+assert.ok(x.FW_PARALLEL>=2,'并行分片');
