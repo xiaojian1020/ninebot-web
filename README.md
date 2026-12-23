@@ -6,6 +6,12 @@
 
 👉 在线使用：<https://xiaojian1020.github.io/ninebot-web/>
 
+## 网页预览
+
+| 首页 | 固件 | 电量电流校准 | 救砖 | 工坊 |
+|---|---|---|---|---|
+| ![首页](docs/preview-home.jpg) | ![固件](docs/preview-firmware.jpg) | ![电量电流校准](docs/preview-bfg.jpg) | ![救砖](docs/preview-rescue.jpg) | ![工坊](docs/preview-workshop.jpg) |
+
 ## 快速开始
 
 1. **打开页面**：iOS 用 [Bluefy](https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055) 浏览器（Safari 不支持 Web Bluetooth），安卓 / 电脑用 Chrome 或 Edge。必须走 HTTPS，建议收藏或添加到主屏幕（带图标，像 App 一样打开）。
