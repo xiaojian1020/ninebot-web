@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>九号调试 · 模拟仪表</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef1f6;--ink:#101722;--mut:#6b7788;--glass:rgba(255,255,255,.62);--glass2:rgba(255,255,255,.42);--line:rgba(255,255,255,.75);--shadow:0 18px 50px rgba(30,45,75,.16),inset 0 1px 0 rgba(255,255,255,.9);--accent:#ff5d39;--btn:rgba(255,255,255,.55);--btn-ink:#16202e;--track:#d5dbe6;--glow:rgba(255,93,57,.28)}
+@media(prefers-color-scheme:dark){:root{--bg:#070a10;--ink:#f2f5fa;--mut:#8d99ab;--glass:rgba(24,32,46,.55);--glass2:rgba(24,32,46,.38);--line:rgba(255,255,255,.14);--shadow:0 22px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.14);--btn:rgba(255,255,255,.07);--btn-ink:#eef3fa;--track:#263144;--glow:rgba(255,93,57,.35)}}
+html[data-theme=light]{color-scheme:light;--bg:#eef1f6;--ink:#101722;--mut:#6b7788;--glass:rgba(255,255,255,.62);--glass2:rgba(255,255,255,.42);--line:rgba(255,255,255,.75);--shadow:0 18px 50px rgba(30,45,75,.16),inset 0 1px 0 rgba(255,255,255,.9);--btn:rgba(255,255,255,.55);--btn-ink:#16202e;--track:#d5dbe6;--glow:rgba(255,93,57,.28)}
+html[data-theme=dark]{color-scheme:dark;--bg:#070a10;--ink:#f2f5fa;--mut:#8d99ab;--glass:rgba(24,32,46,.55);--glass2:rgba(24,32,46,.38);--line:rgba(255,255,255,.14);--shadow:0 22px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.14);--btn:rgba(255,255,255,.07);--btn-ink:#eef3fa;--track:#263144;--glow:rgba(255,93,57,.35)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100dvh;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;color:var(--ink);background:radial-gradient(120% 70% at 50% -10%,var(--glow),transparent 55%),radial-gradient(90% 60% at 90% 110%,rgba(64,140,255,.18),transparent 60%),var(--bg);padding:calc(14px + env(safe-area-inset-top)) 14px calc(20px + env(safe-area-inset-bottom))}
+.wrap{max-width:480px;margin:auto;display:flex;flex-direction:column;gap:12px}
+header{display:flex;align-items:center;justify-content:space-between;padding:2px 4px}
+h1{font-size:17px;font-weight:650;letter-spacing:.02em;margin:0}
+h1 small{display:block;font-size:11px;font-weight:500;color:var(--mut);margin-top:2px;letter-spacing:.08em}
+#themeBtn{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:var(--glass);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6);color:var(--ink);font-size:16px;box-shadow:var(--shadow);cursor:pointer}
+.glass{background:var(--glass);border:1px solid var(--line);border-radius:26px;box-shadow:var(--shadow);backdrop-filter:blur(22px) saturate(1.7);-webkit-backdrop-filter:blur(22px) saturate(1.7)}
+.stage{padding:18px 16px 16px;text-align:center;position:relative;overflow:hidden}
+.stage:before{content:"";position:absolute;inset:-40% 10% auto;height:65%;background:radial-gradient(50% 50% at 50% 50%,var(--glow),transparent 70%);pointer-events:none}
+.stage-top{position:relative;display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+#dashTitle{font-size:13px;font-weight:600;color:var(--mut);letter-spacing:.06em}
+.pill{font-size:11px;font-weight:600;padding:4px 10px;border-radius:99px;background:var(--glass2);border:1px solid var(--line);color:var(--mut)}
+.bezel{position:relative;width:min(272px,78vw);margin:auto;padding:10px;border-radius:30px;background:linear-gradient(160deg,#2a3242,#0a0d13 55%,#1a212e);box-shadow:0 24px 48px rgba(0,0,0,.38),inset 0 1px 1px rgba(255,255,255,.35),inset 0 -1px 2px rgba(0,0,0,.7)}
+#dash{width:100%;aspect-ratio:240/320;background:#000;border-radius:20px;image-rendering:pixelated;display:block}
+.controls{padding:14px;display:flex;flex-direction:column;gap:10px}
+.seg{display:flex;gap:6px;padding:5px;border-radius:18px;background:var(--glass2);border:1px solid var(--line)}
+.seg button,.pad button{flex:1;min-width:0;border:0;border-radius:13px;padding:11px 4px;font-size:13px;font-weight:600;color:var(--btn-ink);background:transparent;cursor:pointer;transition:transform .12s,background .15s;white-space:nowrap}
+.seg button:active,.pad button:active{transform:scale(.96);background:var(--btn)}
+#power{color:#fff;background:linear-gradient(160deg,#ff7a52,var(--accent));box-shadow:0 8px 20px var(--glow)}
+.pad{display:flex;gap:6px}
+.pad button{background:var(--btn);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+.sliders{padding:6px 16px 12px}
+.sliders label{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mut);padding:9px 0;border-bottom:1px solid var(--line)}
+.sliders label:last-child{border-bottom:0}
+.sliders b{width:32px;font-weight:600;color:var(--ink)}
+.sliders output{width:64px;text-align:right;font-variant-numeric:tabular-nums;color:var(--ink);font-weight:600}
+input[type=range]{flex:1;min-width:0;-webkit-appearance:none;appearance:none;height:5px;border-radius:99px;background:var(--track);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;background:#fff;border:1px solid rgba(0,0,0,.08);box-shadow:0 3px 10px rgba(0,0,0,.25);cursor:pointer}
+input[type=range]::-moz-range-thumb{width:22px;height:22px;border-radius:50%;background:#fff;border:1px solid rgba(0,0,0,.08);box-shadow:0 3px 10px rgba(0,0,0,.25)}
+.upload{padding:16px;text-align:center}
+.upload .t{font-size:14px;font-weight:650}
+.upload .sub{font-size:12px;color:var(--mut);line-height:1.6;margin-top:4px;overflow-wrap:anywhere}
+#fwFile{margin-top:12px;width:100%;font-size:13px;color:var(--mut)}
+#fwFile::file-selector-button{border:1px solid var(--line);background:var(--btn);color:var(--btn-ink);font-weight:600;padding:9px 16px;border-radius:12px;margin-right:10px;cursor:pointer}
+@media(max-width:340px){.seg button,.pad button{font-size:12px;padding:10px 2px}.stage{padding:14px 10px}}
+</style></head><body>
+<div class="wrap">
+<header><h1>MzMIX 2024 模拟仪表<small>NINEBOT DEBUG · SIMULATOR</small></h1><button id="themeBtn" aria-label="切换浅深色">◐</button></header>
+<section class="glass stage">
+<div class="stage-top"><span id="dashTitle">MzMIX 2024 · 240×320 TFT</span><span class="pill" id="dashState">关机</span></div>
+<div class="bezel"><canvas id="dash" width="240" height="320"></canvas></div>
+</section>
+<section class="glass controls">
+<div class="seg"><button id="power">开机 / 关机</button><button id="pageBtn">主页 / 菜单</button><button id="decorBtn">装饰条</button></div>
+<div class="pad"><button id="menuUp">▲ 上</button><button id="menuDown">▼ 下</button><button id="menuOk">确认</button><button id="menuBack">返回</button></div>
+</section>
+<section class="glass sliders">
+<label><b>速度</b><input type="range" id="spd" min="0" max="99" value="0"><output><span id="spdV">0</span> km/h</output></label>
+<label><b>电量</b><input type="range" id="soc" min="0" max="100" value="86"><output><span id="socV">86</span>%</output></label>
+<label><b>电压</b><input type="range" id="volt" min="6000" max="8400" value="7620"><output><span id="voltV">76.20</span> V</output></label>
+</section>
+<section class="glass upload">
+<div class="t">固件开机测试</div>
+<div class="sub" id="bootInfo">选 .bin 按固件内容校验（TEA/MD5/采样CRC/壁纸LZO，车型看固件头不看文件名），版式按包内结构判定：描述符/分框/原厂/透明/银灰。描述符版式逐条读固件描述符表坐标与颜色；分框/透明/银灰坐标来自工坊预览、原厂主页布局未逆向只占位不冒充。顶栏图标为固件88图标原素材原色（位置近似），字号档→px、菜单版式/顺序/子页档位、开机动画（未模拟、直接主页）、功率/电流/续航公式、天气温度均为近似，非实车。未上传时为内置预览，上传后壁纸为包内真解码。</div>
+<input type="file" id="fwFile" accept=".bin">
+</section>
+</div>
+<script>document.getElementById('themeBtn').onclick=()=>{const h=document.documentElement;const dark=h.dataset.theme?h.dataset.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches;h.dataset.theme=dark?'light':'dark';};</script>
+<script>
+const $=id=>document.getElementById(id);
+function slog(m){}
+const SPEC24={screen:'240×320 TFT彩屏',layout:'tft24',w:240,h:320,accent:'#ff5d39',volt:[6000,8400,7620],spd:99};
+function curSpec(){return SPEC24;}
+// 车型只按固件头判定，不看文件名（改名不能蒙混、真包改名不误拒）：
+// TFT=RAW4TFT+头0x2c平台版本341（MzMIX2024全部已知包；F2Z v342为342）；DIS=RAW+MZMIXVC1
+function contentMatch(plain,dv,magic12){
+ if(magic12.startsWith('RAW4TFT')){
+   const ver=dv.getUint32(0x2c,true);
+   return ver===341?null:'TFT平台版本 v'+ver+' 非 MzMIX 2024 v341 → 拒绝';
+ }
+ if(magic12.startsWith('RAW ')){
+   return magic12==='RAW MZMIXVC1'?null:'DIS头 '+magic12.replace(/[^ -~]/g,'').trim()+' 非 MZMIXVC1 → 非 24 MzMIX DIS，拒绝';
+ }
+ return '头标识 '+magic12.replace(/[^ -~]/g,'').trim()+' 非 RAW4TFT/RAW → 拒绝';
+}
+// ===== 虚拟仪表 + 开机校验 =====
+const _d=s=>{const b=atob(s),k=[90,60,126,33];let o='';for(let i=0;i<b.length;i++)o+=String.fromCharCode(b.charCodeAt(i)^k[i%4]);return o};
+function md5(input){
+  const S=[7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+  const K=[];for(let i=0;i<64;i++)K[i]=Math.floor(Math.abs(Math.sin(i+1))*4294967296);
+  const len=input.length, total=((len+9+63)>>6)<<6, buf=new Uint8Array(total);
+  buf.set(input); buf[len]=0x80;
+  const dv=new DataView(buf.buffer); dv.setUint32(total-8,(len<<3)>>>0,true); dv.setUint32(total-4,Math.floor(len/536870912),true);
+  let a0=0x67452301,b0=0xefcdab89,c0=0x98badcfe,d0=0x10325476;
+  const M=new Int32Array(16);
+  for(let off=0;off<total;off+=64){
+    for(let i=0;i<16;i++)M[i]=dv.getInt32(off+i*4,true);
+    let A=a0,B=b0,C=c0,D=d0;
+    for(let i=0;i<64;i++){
+      let F,g;
+      if(i<16){F=(B&C)|(~B&D);g=i;}
+      else if(i<32){F=(D&B)|(~D&C);g=(5*i+1)%16;}
+      else if(i<48){F=B^C^D;g=(3*i+5)%16;}
+      else{F=C^(B|~D);g=(7*i)%16;}
+      F=(F+A+K[i]+M[g])|0; A=D;D=C;C=B;
+      B=(B+((F<<S[i])|(F>>>(32-S[i]))))|0;
+    }
+    a0=(a0+A)|0;b0=(b0+B)|0;c0=(c0+C)|0;d0=(d0+D)|0;
+  }
+  const out=new Uint8Array(16),od=new DataView(out.buffer);
+  od.setInt32(0,a0,true);od.setInt32(4,b0,true);od.setInt32(8,c0,true);od.setInt32(12,d0,true);
+  return out;
+}
+function wsTeaKey(){ return _d('OA5PQmIMGER2XUgVa1kYRWsQGBRpDU8WOwhSR2oOShdiXU4=').split(',').map(v=>parseInt(v,16)>>>0); }
+function wsTeaUpdateKey(key){
+  return key.map((v,i)=>{
+    let u=0;
+    for(let b=0;b<4;b++) u|=((((v>>(b*8))&0xff)+i*4+b)&0xff)<<(b*8);
+    return u>>>0;
+  });
+}
+function wsTeaChecksum(data){
+  let s=0; const dv=new DataView(data.buffer,data.byteOffset,data.byteLength);
+  for(let off=0;off+4<=data.length;off+=4) s=(s+dv.getUint32(off,true))>>>0;
+  const folded=(((s>>>16)&0xffff)|((s&0xffff)<<16))>>>0;
+  return (~folded)>>>0;
+}
+function wsTeaDecrypt(data){
+  if(data.length%8) throw new Error('固件长度不是 8 的倍数');
+  const out=new Uint8Array(data.length);
+  const dv=new DataView(data.buffer,data.byteOffset,data.byteLength);
+  const ov=new DataView(out.buffer);
+  let key=wsTeaKey(), prevY=0, prevZ=0, processed=0;
+  for(let off=0;off<data.length;off+=8){
+    if(processed===1024){ key=wsTeaUpdateKey(key); processed=0; }
+    let y=dv.getUint32(off,true), z=dv.getUint32(off+4,true);
+    const cy=y, cz=z;
+    let s=(0x9e3779b9*32)>>>0;
+    for(let r=0;r<32;r++){
+      z=(z-((((y<<4)>>>0)+key[2] ^ (y+s)>>>0 ^ ((y>>>5)+key[3]))>>>0))>>>0;
+      y=(y-((((z<<4)>>>0)+key[0] ^ (z+s)>>>0 ^ ((z>>>5)+key[1]))>>>0))>>>0;
+      s=(s-0x9e3779b9)>>>0;
+    }
+    ov.setUint32(off,(y^prevY)>>>0,true);
+    ov.setUint32(off+4,(z^prevZ)>>>0,true);
+    prevY=cy; prevZ=cz; processed+=8;
+  }
+  const expected=ov.getUint32(out.length-4,true);
+  if(expected!==wsTeaChecksum(out.subarray(0,out.length-4)))
+    throw new Error('模板 TEA 尾校验不通过，已中止生成');
+  return out.subarray(0,out.length-4);
+}
+function wsCrc32(data){
+  let c=0xffffffff;
+  for(let i=0;i<data.length;i++) c=WS_CRC_TABLE[(c^data[i])&0xff]^(c>>>8);
+  return (c^0xffffffff)>>>0;
+}
+function wsSampledCrc32(plain){
+  const dv=new DataView(plain.buffer,plain.byteOffset,plain.byteLength);
+  const payload=plain.length>=0x10?dv.getUint32(0x0c,true):0;
+  const end=payload>0&&1024+payload<=plain.length?1024+payload:plain.length;
+  const parts=[];
+  for(let i=0x400;i<end;i+=0x1000) parts.push(plain[i]);
+  for(let i=0xfff;i<end;i+=0x1000) parts.push(plain[i]);
+  const tail=plain.subarray(Math.floor(end/0x1000)*0x1000,end);
+  const sampled=new Uint8Array(parts.length+tail.length);
+  sampled.set(parts); sampled.set(tail,parts.length);
+  return wsCrc32(sampled);
+}
+function wsAdler32(data){
+  let a=1,b=0;
+  for(let i=0;i<data.length;i++){ a=(a+data[i])%65521; b=(b+a)%65521; }
+  return ((b<<16)|a)>>>0;
+}
+function wsLzoDecodeCount(src,expectedLen){
+  let ip=0; const out=[]; const counts={M1:0,FLR:0,M2:0,M3:0,M4:0};
+  const copyMatch=(offset,len)=>{ for(let k=0;k<len;k++) out.push(out[out.length-offset]); };
+  let state='loop';
+  if(src[0]>17){ const n=src[0]-17; for(let k=0;k<n;k++) out.push(src[1+k]); ip=1+n; state='flr'; }
+  const doMatch=t=>{
+    if(t>=64){ counts.M2++; const offset=1+((t>>2)&7)+(src[ip]<<3); ip++; copyMatch(offset,(t>>5)+1); }
+    else if(t>=32){ counts.M3++; let len=t&31;
+      if(len===0){ while(src[ip]===0){len+=255;ip++;} len+=31+src[ip++]; }
+      const offset=1+(((src[ip]|(src[ip+1]<<8))>>>0)>>2); ip+=2; copyMatch(offset,len+2); }
+    else if(t>=16){ counts.M4++; let offset=1+((t&8)<<11); let len=t&7;
+      if(len===0){ while(src[ip]===0){len+=255;ip++;} len+=7+src[ip++]; }
+      offset+=(((src[ip]|(src[ip+1]<<8))>>>0)>>2); ip+=2;
+      if(offset===1) return false;
+      copyMatch(offset+16383,len+2); }
+    else { counts.M1++; const offset=1+(t>>2)+(src[ip]<<2); ip++; copyMatch(offset,2); }
+    return true;
+  };
+  while(ip<src.length){
+    if(state==='loop'){
+      const t=src[ip++];
+      if(t<16){
+        let len=t;
+        if(len===0){ while(src[ip]===0){len+=255;ip++;} len+=15+src[ip++]; }
+        const n=len+3;
+        for(let k=0;k<n;k++) out.push(src[ip++]);
+        state='flr'; continue;
+      }
+      if(!doMatch(t)) break;
+    }else if(state==='flr'){
+      const t=src[ip++];
+      if(t<16){ counts.FLR++; const offset=2049+(t>>2)+(src[ip]<<2); ip++; copyMatch(offset,3); }
+      else if(!doMatch(t)) break;
+    }else{ // mn
+      const t=src[ip++];
+      if(!doMatch(t)) break;
+    }
+    const trail=src[ip-2]&3;
+    if(trail){ for(let k=0;k<trail;k++) out.push(src[ip++]); state='mn'; }
+    else state='loop';
+  }
+  return {data:Uint8Array.from(out),counts,consumed:ip};
+}
+const WS_CRC_TABLE=(()=>{ const t=new Uint32Array(256);
+  for(let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=c&1?0xedb88320^(c>>>1):c>>>1; t[n]=c>>>0; }
+  return t; })();
+
+const dash={on:true,page:'home',decor:true,black:false,wall:null,layout:'descriptor',desc:null,colors:{panel:'#10131a',frame:'#ff7a1a',primary:'#ff7a1a',value:'#ffb347',accent:'#d82428'},labels:['F2Z110','ASUKA'],fwName:'内置主题',menuType:'settings',framed:false,menuSel:0,menuSub:null,menuVals:{}};
+function rgb565(v){const r=(v>>11)&31,g=(v>>5)&63,b=v&31;return `rgb(${(r<<3)|(r>>2)},${(g<<2)|(g>>4)},${(b<<3)|(b>>2)})`}
+const SIM_ASSETS={"wall": "data:image/jpeg;base64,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", "sig": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAAAQklEQVR4nGNgGAX0Al+/fv3/9evX/+jiTLS2eIRagCu8qWYBKWAEWEBKeJNlAaVg1ALSLKA0QglaQAswasEooBwAAPY9HxP8fgjxAAAAAElFTkSuQmCC", "tcs": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAABjElEQVR4nO1U3XmCQBCcTQWkgmAHlEAHIR2QCkIHYAXRCrAD7UA7CB1oB5IKJg/M6X3HYeDdfTl2b3Zn/zjgKf+IuQ+SCYBkBDC7eJhMmM7M+sA3A9CbWRdlInlkXCqSGclzYK/lVwf2M8k0RpCSLEnuBWyk5ySvcqyk/0jPhd2TLHTfkcwne6bAdCA5kWQZwTqCYzRrAC+TTHfJdJ7CCzM7AdgCyAGcVVW9lKDXGc3QzCoAKwCfwjYkmyUEB521a4Nm86W5tSLaiQQYKopLOIPARg3cbUsW6O67uFUYIUgBFGa2CeyFMksAdAB2ZtYLX2JoYQ/goNk8Fm3IhmSrlrj2pKooCbDFRKho8HqiJYnXrm8PfyQZzXo0ZGVWArgAWJnZK4A1hhZUHrSak3VsizIF27p3yMwaDP1993AdgHbqB3tE4KQP9N9A/9DZLiVwgTNnUJZvPomqW2PYrBt2lvD+slYcHjGnl27IEexpCUHK8fPc6K4iefWwibDzCTznTDueBPaRHtqeMlv+ABIiAihfgrgjAAAAAElFTkSuQmCC", "abs": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAABqUlEQVR4nO2U4VHbUBCEv2PyH1EBogOVoFQQpwNRAUoFmAqACuQS3IHcQUwFMhVYqWDzQ/c8x7MCIr/ZGY/n7la3d6v3BF/4H0gqP8kvJFWS6iXkRhO6kKv0FkdJ96F2DLXh3QEl9aFJkYk2kurE8dpvb7ry+l7SKvW7yJqXQA38AgqgyfQP/nv1f4Ar545mtjGzysy2H9lT+pR9lo94CrUh2NOlzecEIjH5Ws5Y1Hpch2dXkjZRHMACoQZ6YOMWANwBz25HB9yY2cGtHIDbaI9PPgAvZnYSTwJPkoYs1/smaYMh2zJZmQ5F2rpJPb6Ffltgn7l2C9Q+3ejTnvhmNgLfvWENjJ7fnQnEZLBsBVz6idwFexre4uCNtyyBpPtwWtLag6Ybu/b4MfB7Sbu5Xhd5wl9U41PdmNkV8ACUQBuorcKF+hfOBIDKmz2b2QHAzNZM/v4IvD3Q6YPv1pxAwpjFf7L4p/93vIM5gdS4Sgmf8jqK+HYPTKfnxF2EcLZbv6EpbtJLnuHuPiNQhguVsPZaK+kYuIVzlwuEhytN354iy5/Fee4Li/EXi+glrVy+9UIAAAAASUVORK5CYII=", "sun": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAYAAACNiR0NAAACCUlEQVR4nMWUP2/TYBDGf2cs1CEDiH4ChESlJgE2OuFMdOjWImVA8h8GFioRqQMbZWOjUvfYEQNBypgBJndrxjZxpbDkCxCkDJmi4GNImtiJQ8PEs72+83PP+7x3B2tAO26oHTdcJ9dYJ+lfMCPU0DI1cu3MLCFACLJCGnn7GlrmPDURQGmgnEixWgHQtvsMOAB5AJgY2gWakve/A2jHew8cg5al4H9NEc4TtIxIGdUTEAsYohpNykseyIGeYcRviI0GSF0K1Q9LCmekV/Y2v40mcAeRI/q9mpTOxhNbnA3uiQ18BAbcivdku3aVdmeRsOOGKI9Bd6QYdDN9aztbIOcIF1LwS8lY6pU1cp9Pr/luFRmAFIMuIkcg1tTnbEJgDxjyS2uryGbo92rAEIODVLFZwwoBsbwEzUnR37mRENC2ew4ywNA6ipOlcLwO0QLM5CHdNpF7iopDv3f3+mVXqgudDTaNn4gGkvcPr7+nFcY0gByb97MnJolJ++SA5kqFkGib2/JUtqo/MtV1vYeMtHVj2wAw1gowYKQtbbuvNXQ25te0TO14rxhpCxgQjw8Xf0972PY+IbpLPH6BYZ7+dfTGWsGUL4ujN982kWsjvAWpy6PPkRT8EqK7iAbAEGSAaICqJQW/JE+CC1S/Acd6ae8v+xJapkbecmBabNVq00vXTq6vtfBfN/YfiR/kJOfyNYgAAAAASUVORK5CYII=", "bt": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAABdElEQVR4nMVV0VGFQAzcOBZACdgBdkAJ2gElYAVgBWAHdKAdQAfYAXbA62D9IEiEOzj0OWbmzRtye7e7ITmA/wySGaco/oqg5BIDyfjsGTcnsDGAgWRBMro2wbP+AKAE0JNMgwlI5iSrPaCIlADuAHxgctMe7fkKkqOrzuYdlCYXWXyQAwD3RllPMvMIiQH0ACLFPwY5MMoa0zWVdUAyUYc/7qiZKOc2elOW7kwX+Uhio9ZGHbB3CHK4epmzi0PlBu8n0cNbh4NDZSv86AK4ytOY3EgyDyCoNzhuO2XuqlJd1eaAylWyedHFnHHVKXQPWs7VoKmwVN1/I7hVQIHpjgGAFxHJNb8WEQFIMA0aAEQkXwE8+Eo2bxzXSjVvB80qHzVXmefOlG+jLKXjdjQEo9nbUTvJ5GNzzrZEItLtWlzunicReXOsXzz/+8Hlk1l7OqbV9VaxvT43QQQBAlwzM9AMo1yDBFMXJQDeATQicvntucHxCesVuOkXeqcIAAAAAElFTkSuQmCC", "light": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAYCAYAAADgdz34AAACh0lEQVR4nO1UQU7bQBR9b+yg7mpUiNSd2aEghLsnwT0BuQHpCQonSDgB6QkIJyicoJB0wa6pKqLu4h2CgJJtE3teF7FDMFlUbSU2vJVnPP/9//6fN8ALnhssDcoBQf9qtX36P4lLN5XQWhuxdFs5JbErIoLVYa/Yaf0T8W25RmIPYCjhjMEw9Mdx0iC4BwBJbNcAwHHNZ0HfbazGz7dfo0Vk69fbvnG4T3JH0Acba+S4pg8Agk6W3EmD2eFgGPqT2AZXq+3T0qDcyhICgKTDXrHTyFW6T8M6BC8j7K12ahuDSrXgjrvd5csIAIgFKN1V+gAAq0MY1in4kg56xU4zJW+QrIMYyeqAhkcAcLXSXs5zPUmwfr3tO67pSzjrFdvVYBj6k8R+AwBDszYZx57jmr6IaMkZv+8uX0bZHJPYruXbafIJjDF+2pguAHSXzyNZfYLgJUlSMw6rmbqsDYCix7EPcEu35SaJrWxD0klemE3UclzWQQRz2rtzR6aJKH+qRq+nXPjuwnAXgp8GjSCdpUGjmSqXXr4yG2s0t3z4b7AF0U+/fbe30l6bDyzdVMJUwEOQEIAAlFZN7BmHNQCNR1nFKM/3ZAbW2qlcMACmQ4dhHQCWCpNTx3FaIEY0/Lh+ve3Pn4V5pCqtZQE27ipDAJhdQcGb90LptrxP8ihzf1ZAvvonCjbvQw8AJJ1B8Egep+uDeaP1ip2mpEMKPsljCj6ki5nieQUzuxvuQfAEvQMAyrQEe75UmDQfruNjzJ4ZmaBQ+FVN7KuRtXYoIoJ0YWM1uDEofwEYpq486RU7+4vI/gSb96GX2KQJcmfq/uyxG1vfcU33x5vz0d+S57ExqFSVGvAFz4vf4FtD26HRZJYAAAAASUVORK5CYII="};
+const simImgs={};Object.entries(SIM_ASSETS).forEach(([k,v])=>{const i=new Image();i.onload=()=>drawDash();i.src=v;simImgs[k]=i;});
+// 顶栏图标：固件88图标原素材、原色绘制（像素与assets逐张一致），不染色
+function drawIcon(x,img,dx,dy,w,h){if(!img.complete||!img.naturalWidth)return;x.drawImage(img,dx,dy,w,h);}
+
+// 内置明日香描述符表（与固件 @0x1719a4 逐条一致，未上传固件时的默认主题）
+const DEFAULT_DESC=(()=>{const T=[1,1,1,2,2,3,3,3,3,3,3,2,2,2,2,2,2,2,1,1,2,3,2,2];
+ const XY=[[1,147],[2,175],[3,176],[8,151],[154,151],[0,0],[0,0],[0,0],[0,0],[0,0],[0,0],[13,188],[12,202],[12,212],[102,224],[159,188],[137,211],[13,249],[54,255],[54,255],[174,245],[0,0],[21,285],[150,285]];
+ const COL=['#180818','#ff5d39','#291021','#ff5d39','#ff5d39','#ff5d39','#ff5d39','#ff5d39','#ff5d39','#ff5d39','#ff5d39','#ff5d39','#ffba52','#ffba52','#ff5d39','#ff5d39','#ffba52','#ff5d39','#a53c29','#ff5d39','#ffffff','#ff5d39','#ffba52','#ffba52'];
+ const AB=[[238,173],[236,144],[234,142],[0,0],[0,0],[1,2],[2,5],[2,3],[2,3],[2,3],[2,3],[0,0],[2,0],[1,0],[0,0],[0,0],[1,0],[0,0],[117,8],[117,8],[1,0],[1,2],[1,0],[1,0]];
+ const STR={3:'F2Z110',4:'ASUKA',11:'POWER',14:'kW',15:'RANGE',17:'NOS'};
+ const PTS={5:[[77,160],[142,160]],6:[[0,30],[239,30],[239,146],[0,146],[0,30]],7:[[2,42],[2,32],[12,32]],8:[[2,134],[2,144],[12,144]],9:[[237,42],[237,32],[227,32]],10:[[237,134],[237,144],[227,144]],21:[[8,274],[232,274]]};
+ return T.map((t,i)=>({type:t,x:XY[i][0],y:XY[i][1],color:COL[i],a:AB[i][0],b:AB[i][1],str:STR[i]||'',pts:PTS[i]||[]}));})();
+function drawDash(){
+ const c=$('dash'),x=c.getContext('2d');x.imageSmoothingEnabled=false;x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);
+ $('dashState').textContent=!dash.on?'关机':dash.black?'黑屏（BLE消失）':dash.page==='menu'?'二级菜单':'主页';
+ if(!dash.on||dash.black)return;
+ const C=Object.assign({panel:'#180818',frame:'#ff5d39',inner:'#291021',primary:'#ff5d39',value:'#ffba52',slot:'#a53c29',accent:'#a43c29'},dash.colors);
+ const soc=+$('soc').value,spd=+$('spd').value,volt=(+$('volt').value/100).toFixed(2);
+ const kw=(spd*0.18).toFixed(1),amp=(spd*2.4).toFixed(1),range=(soc*0.75).toFixed(1);
+ const F=(s,w)=>`${w||700} ${s}px "Arial Narrow",Arial,sans-serif`;
+ const sp=(typeof curSpec==='function')?curSpec():{layout:'tft24',accent:C.primary};
+ if(dash.page==='menu'){
+   x.fillStyle=C.panel;x.fillRect(0,0,240,320);
+   const MENUS={
+     settings:{title:'车辆设置',foot:'单击切换 · 长按返回',items:[['功率限制',['未限制']],['动能回收',['标准']],['自动锁车',['已开启','已关闭']],['锁车延时',['›']],['装饰条',['已开启','已关闭']],['显示',['›']],['关于',['›']]]},
+     nbmenu:{title:'设置',foot:'单击选择 · 长按退出',items:[['车辆数据',['›']],['装饰条',['›']],['音乐',['›']],['通话',['›']],['导航',['›']],['关于',['MZMix 2024 · v18.1']]]},
+     none:{title:'无菜单',foot:'主题包无二级菜单',items:[]}
+   };
+   const M=MENUS[dash.menuType]||MENUS.settings;
+   x.fillStyle=C.primary;x.font=F(17,800);x.fillText(dash.menuSub!==null?M.items[dash.menuSub][0]:M.title,14,30);
+   x.strokeStyle=C.frame;x.beginPath();x.moveTo(8,40);x.lineTo(232,40);x.stroke();
+   if(dash.menuSub!==null){
+     const it=M.items[dash.menuSub],vals=it[1],cur=dash.menuVals[it[0]]||0;
+     vals.forEach((v,i)=>{const y=64+i*44;if(i===cur){x.fillStyle=C.inner;x.fillRect(6,y-6,228,38);x.strokeStyle=C.frame;x.strokeRect(6,y-6,228,38);}
+       x.fillStyle=i===cur?C.value:'#e8e0d8';x.font=F(16,700);x.fillText((i===cur?'● ':'○ ')+v,20,y+20);});
+     x.fillStyle='#8a7a72';x.font=F(11);x.fillText(vals.length>1?'上下选择 · 确认生效 · 返回上级':'子页档位未从固件读出 · 返回上级',14,312);return;
+   }
+   // 二级菜单：固件自绘framebuffer、无描述符表，菜单无图标（仅文字）；选中框/上下切换无动画，真机动画未验证
+   M.items.forEach((it,i)=>{const y=50+i*36;if(i===dash.menuSel){x.fillStyle=C.inner;x.fillRect(6,y-4,228,32);x.strokeStyle=C.frame;x.strokeRect(6,y-4,228,32);}
+     x.fillStyle=i===dash.menuSel?C.value:'#e8e0d8';x.font=F(15,700);x.fillText(it[0],18,y+17);
+     const val=it[1][dash.menuVals[it[0]]||0];
+     x.fillStyle=C.primary;x.font=F(13);const tw=x.measureText(val).width;x.fillText(val,214-tw,y+17);
+     x.fillText('›',226,y+17);});
+   x.fillStyle='#8a7a72';x.font=F(11);x.fillText(M.foot,14,312);return;
+ }
+ if(dash.framed&&dash.page==='home'){
+   // 明日香分框主页：坐标/配色按工坊预览（固件布局）asuka kind
+   // STATUS/BAT 框(2,2,235,45) POWER框(2,47,235,72) 壁纸(2,121,236,94)
+   // NOS框(2,217,235,42) 电压框(2,259,93,58) RANGE框(95,259,142,58)，切角框#ce1e09
+   x.fillStyle='#040101';x.fillRect(0,0,240,320);
+   const cham=(fx,fy,fw,fh)=>{const cx=fw*0.04,cy=fh*0.16;x.strokeStyle='#ce1e09';x.lineWidth=2;x.beginPath();
+     x.moveTo(fx+cx,fy);x.lineTo(fx+fw-cx,fy);x.lineTo(fx+fw,fy+cy);x.lineTo(fx+fw,fy+fh-cy);
+     x.lineTo(fx+fw-cx,fy+fh);x.lineTo(fx+cx,fy+fh);x.lineTo(fx,fy+fh-cy);x.lineTo(fx,fy+cy);x.closePath();x.stroke();};
+   const txtR=(t,rx,by)=>{x.fillText(t,rx-x.measureText(t).width,by);};
+   const txtC=(t,cx,by)=>{x.fillText(t,cx-x.measureText(t).width/2,by);};
+   cham(2,2,235,45);cham(2,47,235,72);cham(2,217,235,42);cham(2,259,93,58);cham(95,259,142,58);
+   x.fillStyle='#ff5421';x.font=F(14,800);x.fillText('STATUS',10,18);
+   x.fillStyle='#ff9b48';x.font=F(15,800);txtR('BAT '+soc+'%',229,18);
+   x.font=F(13,700);x.fillText('晴 16°C',9,39);
+   x.fillStyle='#ff5421';x.fillText('TCS',75,39);x.fillText('ABS',112,39);x.fillText('GPS',150,39);
+   x.font=F(11,700);txtR('▂▄▆█',229,39);
+   x.font=F(13,800);x.fillText('POWER',9,66);
+   x.fillStyle='#512221';x.font=F(11,700);x.fillText('REGEN',9,101);
+   x.fillStyle='#ff9b48';x.font=F(kw.length<4?54:kw.length<5?51:40,800);txtC(kw,128,99);
+   x.fillStyle='#ff5421';x.font=F(16,800);txtR('kW',229,98);
+   // REGEN/功率条 (10,106,220,7) 分段橙条，占比=功率/15
+   x.fillStyle='rgba(255,255,255,.08)';x.fillRect(10,106,220,7);
+   x.fillStyle='#ff7a1a';const pbw=220*Math.min(1,Math.max(0,(+kw)/15));
+   for(let bx=10;bx<10+pbw;bx+=8.2)x.fillRect(bx,106,Math.min(6,10+pbw-bx),7);
+   // 壁纸槽 (2,121,236,94)：包内236×114图居中裁切，236×94原样
+   if(dash.decor&&dash.wall){const sw=dash.wall.width,sh=dash.wall.height,sc=Math.max(236/sw,94/sh);
+     const cw=236/sc,ch=94/sc;x.drawImage(dash.wall,(sw-cw)/2,(sh-ch)/2,cw,ch,2,121,236,94);}
+   else if(!dash.decor){x.fillStyle='#180818';x.fillRect(2,121,236,94);x.fillStyle='#ff9b48';x.font=F(14,700);txtC('数据区（布局未逆向）',120,172);}
+   // NOS：标签按功率阈值（boost800W/active32W为生成默认值），紫条(9,242,222,13)
+   const nosLab=soc===0?'NOS EMPTY':(+kw)>=0.8?'NOS BOOST':(+kw)>=0.032?'NOS ACTIVE':soc>=100?'NOS READY':'NOS CHARGE';
+   x.fillStyle='#ff5421';x.font=F(16,800);x.fillText(nosLab,11,236);
+   x.fillStyle='#ff9b48';x.font=F(18,800);txtR(soc+'%',229,237);
+   x.fillStyle='#210c39';x.fillRect(9,242,222,13);
+   const g=x.createLinearGradient(9,0,231,0);g.addColorStop(0,'#a855f7');g.addColorStop(1,'#c084fc');
+   x.fillStyle=g;x.fillRect(9,242,222*soc/100,13);
+   x.fillStyle='#ff9b48';x.font=F(24,800);x.fillText(volt+'V',9,296);
+   x.fillStyle='#ff5421';x.font=F(13,800);x.fillText('RANGE',129,278);
+   x.fillStyle='#ff9b48';x.font=F(23,800);txtR(range+' km',225,304);
+   return;
+ }
+ // 顶栏 0-30：固件88图标原素材原色，位置近似（不在描述符表内）
+ const topBar=()=>{x.fillStyle='#000';x.fillRect(0,0,240,30);
+  drawIcon(x,simImgs.sun,6,5,20,20);
+  x.fillStyle=C.value;x.font=F(14,700);x.fillText('16°C',28,20);
+  drawIcon(x,simImgs.tcs,74,3,24,24);drawIcon(x,simImgs.abs,104,3,24,24);
+  drawIcon(x,simImgs.light,134,3,24,24);drawIcon(x,simImgs.bt,162,3,24,24);
+  drawIcon(x,simImgs.sig,188,3,24,24);
+  x.fillStyle=soc<20?'#ff3b30':C.value;x.font=F(13,800);x.fillText(soc+'%',214,20);};
+ if(dash.layout==='stock'||dash.layout==='unknown'){
+   // 原厂主页（v341/v19.4/NbMenu基底）布局在固件代码里、未逆向：占位明示，不套描述符版式、不借用上一主题壁纸/标签
+   x.fillStyle='#000';x.fillRect(0,0,240,320);topBar();
+   x.fillStyle='#e8e0d8';x.font=F(17,800);x.fillText(dash.layout==='stock'?'原厂主页':'未知版式',14,70);
+   x.fillStyle='#8a7a72';x.font=F(12,700);
+   x.fillText('主页布局未从固件逆向',14,94);x.fillText('不冒充模拟（菜单可正常进）',14,114);
+   x.fillStyle=C.value;x.font=F(28,800);x.fillText(spd+' km/h',14,170);
+   x.font=F(16,700);x.fillText('电量 '+soc+'% · 电压 '+volt+'V',14,205);
+   x.fillStyle='#8a7a72';x.font=F(11,700);x.fillText('数值为模拟输入，非固件公式',14,300);
+   return;
+ }
+ if(dash.layout==='glass'||dash.layout==='silver'){
+   // 透明/银灰：壁纸槽尺寸按包内主壁纸，数据区坐标来自工坊预览（NbTheme），未从固件描述符验证
+   x.fillStyle='#09090c';x.fillRect(0,0,240,320);topBar();
+   if(dash.layout==='glass'){
+     if(dash.decor&&dash.wall)x.drawImage(dash.wall,0,30,240,290);
+     x.fillStyle='rgba(0,0,0,.5)';x.fillRect(17,152,206,131);
+     x.fillStyle='#ffc699';x.font=F(13,800);x.fillText('POWER',13,202);x.fillText('RANGE',159,202);
+     x.fillStyle='#fff';x.font=F(40,800);x.fillText(kw,12,242);
+     x.fillStyle='#ffc699';x.font=F(14,800);x.fillText('kW',102,239);
+     x.fillStyle='#fff';x.font=F(21,800);x.fillText(range+' km',137,232);
+     x.fillStyle='#ffc699';x.font=F(14,800);x.fillText('NOS',13,264);
+     x.fillStyle='#806050';x.fillRect(54,255,117,8);x.fillStyle='#ffc699';x.fillRect(54,255,117*soc/100,8);
+     x.fillStyle='#fff';x.font=F(19,800);x.fillText(soc+'%',174,265);
+     x.strokeStyle='#805949';x.beginPath();x.moveTo(8,274);x.lineTo(232,274);x.stroke();
+     x.font=F(21,800);x.fillText(volt+'V',21,305);x.fillText(amp+'A',150,305);
+   }else{
+     if(dash.decor&&dash.wall)x.drawImage(dash.wall,2,32,236,160);
+     x.fillStyle='#e7e3e7';x.fillRect(1,192,238,127);x.fillStyle='#9c9e9c';x.fillRect(2,193,236,125);
+     x.fillStyle='#fff';x.font=F(43,800);x.fillText(kw,14,238);
+     x.font=F(18,800);x.fillText('kW',98,238);
+     x.font=F(21,800);x.fillText('RANGE',150,215);x.font=F(22,800);x.fillText(range+' km',137,237);
+     x.font=F(21,800);x.fillText('NOS',27,271);
+     x.fillStyle='#52515a';x.fillRect(52,247,183,32);x.fillStyle='#fff';x.fillRect(52,247,183*soc/100,32);
+     x.font=F(22,800);x.fillText(soc+'%',190,271);
+     x.font=F(23,800);x.fillText(volt+'V',21,306);x.fillText(amp+'A',150,306);
+   }
+   return;
+ }
+ // 描述符版式：逐条按固件描述符表（坐标/颜色/折线点/文案槽），未上传时用内置明日香表
+ const D=dash.desc||DEFAULT_DESC;
+ topBar();
+ if(dash.decor){ if(dash.wall)x.drawImage(dash.wall,0,30,240,118);
+   else if(simImgs.wall.complete&&simImgs.wall.naturalWidth)x.drawImage(simImgs.wall,0,30,240,118); }
+ else{x.fillStyle=D[0].color;x.fillRect(0,30,240,117);x.fillStyle=C.value;x.font=F(14,700);x.fillText('数据区（布局未逆向）',14,95);}
+ const rect=e=>{x.fillStyle=e.color;x.fillRect(e.x,e.y,e.a,e.b);};
+ const line=e=>{x.strokeStyle=e.color;x.lineWidth=e.a;x.beginPath();e.pts.forEach((pt,i)=>i?x.lineTo(pt[0],pt[1]):x.moveTo(pt[0],pt[1]));x.stroke();};
+ [6,7,8,9,10].forEach(i=>line(D[i]));           // 壁纸框+四角标，各用本条颜色
+ [0,1,2].forEach(i=>rect(D[i]));                // 面板/内框外/内框
+ line(D[5]);line(D[21]);                        // 分隔线
+ rect(D[18]);                                   // NOS槽
+ x.fillStyle=D[19].color;x.fillRect(D[19].x,D[19].y,D[19].a*soc/100,D[19].b); // NOS填充本条颜色
+ const vals={3:dash.labels[0],4:dash.labels[1],12:kw,16:range+' km',20:soc+'%',22:volt+'V',23:amp+'A'};
+ const fontPx=[14,21,40]; // 字号档0/1/2→px 为预览近似，固件字体字形宽度不同
+ [3,4,11,12,14,15,16,17,20,22,23].forEach(i=>{const e=D[i];const t=vals[i]!==undefined?vals[i]:e.str;
+   if(!t)return;const fs=fontPx[e.a]||14;x.fillStyle=e.color;x.font=F(fs,800);x.fillText(t,e.x,e.y+fs);});
+}
+// 描述符表 @0x1719a4：24条×16B type/b1/x/y/color565/a/b/ptr(VA=偏移+0x0c028000)
+// 逐条校验类型与几何才算描述符版式（原厂/分框此处是代码/图片数据，校验不过）
+function parseDescriptor(plain,dv){
+ const base=0x1719a4,TYPES=[1,1,1,2,2,3,3,3,3,3,3,2,2,2,2,2,2,2,1,1,2,3,2,2];
+ if(plain.length<base+24*16)return null;
+ const out=[];
+ for(let i=0;i<24;i++){const o=base+i*16,type=plain[o];
+  if(type!==TYPES[i])return null;
+  const e={type,x:dv.getInt16(o+2,true),y:dv.getInt16(o+4,true),color:rgb565(dv.getUint16(o+6,true)),
+    a:dv.getInt16(o+8,true),b:dv.getInt16(o+10,true),ptr:dv.getUint32(o+12,true),str:'',pts:[]};
+  if(type===1){if(e.x<0||e.y<0||e.a<=0||e.b<=0||e.x+e.a>240||e.y+e.b>320)return null;}
+  if(type===2){const po=e.ptr-0x0c028000;if(po<0||po>=plain.length||e.x<0||e.x>239||e.y<0||e.y>319||e.a<0||e.a>2)return null;
+    e.str=String.fromCharCode(...plain.subarray(po,Math.min(po+16,plain.length))).split('\0')[0];
+    if(!/^[ -~]*$/.test(e.str))return null;}
+  if(type===3){const po=e.ptr-0x0c028000;if(e.a<1||e.a>4||e.b<2||e.b>8||po<0||po+e.b*4>plain.length)return null;
+    for(let k=0;k<e.b;k++){const px=dv.getInt16(po+k*4,true),py=dv.getInt16(po+k*4+2,true);
+      if(px<0||px>239||py<0||py>319)return null;e.pts.push([px,py]);}}
+  out.push(e);}
+ return out;
+}
+function bootValidate(enc,name){
+ const info={name,size:enc.length,ok:false,black:false,steps:[]};
+ let plain;
+ try{plain=wsTeaDecrypt(enc);info.steps.push('TEA尾校验 通过');}
+ catch(e){info.steps.push('TEA尾校验 失败：'+e.message+' → 设备整包拒绝，保持原固件');return info;}
+ const magic12=String.fromCharCode(...plain.subarray(0,12));
+ info.kind=magic12.startsWith('RAW4TFT')?'TFT':'DIS';
+ const dv=new DataView(plain.buffer,plain.byteOffset,plain.byteLength);
+ const mm=contentMatch(plain,dv,magic12);
+ info.steps.push('车型匹配（按固件头）：'+(mm||'MzMIX 2024 '+info.kind+' 包匹配'));
+ if(mm)return info;
+ const payload=dv.getUint32(0x0c,true);
+ if(payload<=0||1024+payload>plain.length){info.steps.push('载荷长度 '+payload+'B 超明文 → 拒绝');return info;}
+ if(info.kind==='DIS'){
+   // DIS 包：头 RAW MZMIXVC1，0x10 为载荷 CRC32（非 TFT 采样 CRC），无 MD5；刷入不改变 TFT 界面
+   info.steps.push('DIS头 '+magic12.trim()+' 载荷 '+payload+'B');
+   const dw=dv.getUint32(0x10,true),dg=wsCrc32(plain.subarray(1024,1024+payload));
+   info.steps.push('0x10载荷CRC32 '+(dw===dg?'通过':'不符 头='+dw.toString(16)+' 应='+dg.toString(16)+' → 整包拒绝'));
+   if(dw!==dg)return info;
+   info.ok=true;info.steps.push('DIS校验通过 → 刷入后DIS重启，TFT界面不变（模拟器保持当前TFT状态）');
+   return info;
+ }
+ info.steps.push('RAW4TFT头 v341 载荷 '+payload+'B（TEA填充 '+(plain.length-1024-payload)+'B 不计入校验）');
+ const md5ok=md5(plain.subarray(1024,1024+payload)).every((v,i)=>v===plain[0x1c+i]);
+ info.steps.push('载荷MD5 '+(md5ok?'通过':'不符 → 整包拒绝 status=8'));
+ if(!md5ok)return info;
+ const crcWant=dv.getUint32(0x10,true),crcGot=wsSampledCrc32(plain);
+ info.steps.push('0x10采样CRC32 '+(crcWant===crcGot?'通过':'不符 头='+crcWant.toString(16)+' 应='+crcGot.toString(16)+' → 整包拒绝 status=8'));
+ if(crcWant!==crcGot)return info;
+ // 扫描全部 LZPI 素材；只有 @0x16b940 是主页主壁纸，@0xd4f1c 的 236×47 是小素材不是壁纸
+ let walls=0;
+ for(let off=1024;off+48<plain.length;off++){
+   if(plain[off]!==0x4c||plain[off+1]!==0x5a||plain[off+2]!==0x50||plain[off+3]!==0x49)continue;
+   const dim=dv.getUint32(off+8,true),w=dim&0xffff,h=(dim>>>16)&0xffff;
+   const comp=dv.getUint32(off+28,true),rawLen=dv.getUint32(off+36,true);
+   if(w<50||w>480||h<20||h>320||comp<10||comp>200000||rawLen!==w*h*2)continue;
+   walls++;
+   const compData=plain.subarray(off+48,off+48+comp);
+   let dec;try{dec=wsLzoDecodeCount(compData,rawLen);}catch(e){dec=null;}
+   const counts=dec?dec.counts:{M1:-1,FLR:-1};
+   info.steps.push((off===0x16b940?'主壁纸':'素材')+'@'+off.toString(16)+' '+w+'×'+h+' 压缩'+comp+'B LZO M1='+counts.M1+' FLR='+counts.FLR+' 解出'+(dec?dec.data.length:0)+'/'+rawLen+'B');
+   if(!dec||dec.data.length!==rawLen){info.black=true;info.steps.push('壁纸解码长度不符 → 主界面加载卡死，黑屏+BLE消失');return info;}
+   if(counts.M1>0||counts.FLR>0){info.black=true;info.steps.push('含真机解码器不支持的M1/FLR指令 → 黑屏+BLE消失（v10同类）');return info;}
+   if(off===0x16b940)info.wall={w,h,off,data:dec.data};
+ }
+ info.steps.push('LZPI素材 '+walls+' 处全部可解'+(info.wall?'，主壁纸 '+info.wall.w+'×'+info.wall.h:'，无主壁纸'));
+ // 菜单结构：只按固件内字符串判定。原厂v341自带「能量回收/音乐/通话/导航」不能据此判菜单；
+ // NbMenu嵌入包带v18.1+车辆数据，车辆设置菜单带功率限制/动能回收/自动锁车整套
+ const txt=new TextDecoder('utf-8',{fatal:false}).decode(plain);
+ if(txt.includes('功率限制')&&txt.includes('动能回收')&&txt.includes('自动锁车')) info.menuType='settings';
+ else if(txt.includes('v18.1')&&txt.includes('车辆数据')) info.menuType='nbmenu';
+ else info.menuType='none';
+ info.steps.push('菜单结构：'+(info.menuType==='nbmenu'?'NbMenu 二级菜单':info.menuType==='settings'?'车辆设置二级菜单':'无二级菜单（主题包）'));
+ // 版式：描述符表逐条校验 > 主壁纸尺寸分框/透明/银灰 > 无主壁纸原厂
+ info.desc=parseDescriptor(plain,dv);
+ if(info.desc)info.layout='descriptor';
+ else if(info.wall&&info.wall.w===236&&(info.wall.h===94||info.wall.h===114))info.layout='framed';
+ else if(info.wall&&info.wall.w===240&&info.wall.h===290)info.layout='glass';
+ else if(info.wall&&info.wall.w===236&&info.wall.h===160)info.layout='silver';
+ else if(!info.wall)info.layout='stock';
+ else info.layout='unknown';
+ info.framed=info.layout==='framed';
+ const layoutName={descriptor:'描述符版式（逐条读表坐标/颜色/标签）',framed:'分框主页（STATUS/POWER/壁纸/NOS，坐标为工坊预览）',
+   glass:'透明版式（壁纸240×290，数据区坐标为工坊预览近似）',silver:'银灰版式（壁纸236×160，底栏坐标为工坊预览近似）',
+   stock:'原厂主页（布局未逆向，占位不冒充）',unknown:'未知版式（主壁纸尺寸不识别，占位不冒充）'}[info.layout];
+ info.steps.push('版式：'+layoutName);
+ if(info.desc){
+   info.labels=[info.desc[3].str,info.desc[4].str];
+   info.panel=info.desc[0].color;info.frame=info.desc[1].color;info.inner=info.desc[2].color;
+   info.primary=info.desc[3].color;info.value=info.desc[12].color;info.slot=info.desc[18].color;info.accent=info.desc[7].color;
+   info.steps.push('主题已读取：标签 '+info.labels.join('/')+' 主色 '+info.primary+' 面板 '+info.panel);
+ }else if(info.framed){
+   info.labels=['',''];info.panel='#000000';info.frame='#ff5d39';info.inner='#180818';info.primary='#ff5d39';info.value='#ffba52';info.slot='#3a2a4a';info.accent='#c77dff';
+ }else{
+   info.labels=['',''];info.panel='#10131a';info.frame='#ff7a1a';info.inner='#1a212e';info.primary='#ff7a1a';info.value='#ffb347';info.slot='#3a2a4a';info.accent='#d82428';
+ }
+ info.ok=true;info.steps.push('开机成功 → 主界面（开机动画未模拟）');
+ return info;
+}
+function applyBoot(info){
+ if(info.kind==='DIS'&&info.ok){
+   // DIS 刷入不改变 TFT：保持当前版式/菜单/壁纸/黑屏状态，只报校验结果
+   $('bootInfo').textContent=info.name+'：'+info.steps.join('；');drawDash();return;
+ }
+ dash.on=true;dash.black=!!info.black;dash.fwName=info.name;
+ if(info.ok){
+   ['panel','frame','inner','primary','value','slot','accent'].forEach(k=>{if(info[k])dash.colors[k]=info[k];});
+   dash.page='home';dash.decor=true;dash.fwUploaded=true;dash.menuType=info.menuType||'none';
+   dash.layout=info.layout||'unknown';dash.desc=info.desc||null;dash.framed=!!info.framed;
+   dash.labels=info.labels||['',''];dash.menuSel=0;dash.menuSub=null;dash.menuVals={};
+   $('pageBtn').textContent=dash.menuType==='none'?'主页（无菜单）':'主页 / 菜单';
+   dash.wall=null; // 无主壁纸的包不借用上一主题壁纸
+   if(info.wall){const cv=document.createElement('canvas');cv.width=info.wall.w;cv.height=info.wall.h;
+     const ctx=cv.getContext('2d'),img=ctx.createImageData(info.wall.w,info.wall.h);
+     for(let i=0;i<info.wall.w*info.wall.h;i++){const v=info.wall.data[i*2]|(info.wall.data[i*2+1]<<8);
+       img.data[i*4]=((v>>11)&31)*255/31;img.data[i*4+1]=((v>>5)&63)*255/63;img.data[i*4+2]=(v&31)*255/31;img.data[i*4+3]=255;}
+     ctx.putImageData(img,0,0);dash.wall=cv;}
+ }
+ $('bootInfo').textContent=info.name+'：'+info.steps.join('；');
+ drawDash();
+}
+window.__bootValidate=bootValidate;window.__applyBoot=applyBoot;window.__dash=dash;
+$('power').onclick=()=>{dash.on=!dash.on;if(dash.on&&!dash.black)slog('虚拟仪表开机');drawDash();};
+$('pageBtn').onclick=()=>{if(dash.menuType==='none'){dash.page='home';drawDash();return;}dash.page=dash.page==='home'?'menu':'home';drawDash();};
+$('decorBtn').onclick=()=>{dash.decor=!dash.decor;drawDash();};
+['spd','soc','volt'].forEach(id=>$(id).oninput=()=>{$('spdV').textContent=$('spd').value;$('socV').textContent=$('soc').value;$('voltV').textContent=($('volt').value/100).toFixed(2);drawDash();});
+function menuItems(){return dash.menuType==='nbmenu'?6:dash.menuType==='none'?0:7;}
+$('menuUp').onclick=()=>{if(!menuItems()){dash.page='home';drawDash();return;}dash.page='menu';if(menuItems())dash.menuSel=(dash.menuSel+menuItems()-1)%menuItems();drawDash();};
+$('menuDown').onclick=()=>{if(!menuItems()){dash.page='home';drawDash();return;}dash.page='menu';if(menuItems())dash.menuSel=(dash.menuSel+1)%menuItems();drawDash();};
+$('menuOk').onclick=()=>{if(!menuItems()){dash.page='home';drawDash();return;}dash.page='menu';
+  const names=dash.menuType==='nbmenu'?['车辆数据','装饰条','音乐','通话','导航','关于']:dash.menuType==='none'?['关于']:['功率限制','动能回收','自动锁车','锁车延时','装饰条','显示','关于'];
+  if(dash.menuSub===null){dash.menuSub=dash.menuSel;}
+  else{const n=names[dash.menuSub];const counts={'自动锁车':2,'装饰条':2};
+    dash.menuVals[n]=((dash.menuVals[n]||0)+1)%(counts[n]||1);
+    if(n==='装饰条')dash.decor=dash.menuVals[n]===0;
+    slog('菜单设置 '+n+' = 第'+(dash.menuVals[n]+1)+'项');}
+  drawDash();};
+$('menuBack').onclick=()=>{if(dash.menuSub!==null)dash.menuSub=null;else dash.page='home';drawDash();};
+$('fwFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;
+ applyBoot(bootValidate(new Uint8Array(await f.arrayBuffer()),f.name));};
+drawDash();
+
+slog('MzMIX 2024 模拟仪表就绪');
+
+</script></body></html>
