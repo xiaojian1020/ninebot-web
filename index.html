@@ -26,6 +26,159 @@
     document.documentElement.style.backgroundColor=theme==='dark'?'#070a12':'#dfe9f5';
   })();
 </script>
+<script>
+// Native BLE bridge: Web Bluetooth polyfill over Android BluetoothGatt / iOS CoreBluetooth.
+// Embedded in index.html; no-op in normal browsers (Web Bluetooth used there).
+// Only activates inside the native app shell (Android NativeBle / iOS nb handler),
+// implementing the original EVWD1337/NinebotDebug native GATT protocol path:
+// scan -> connect -> discover Nordic/Ninebot service -> notify RX, write TX.
+(function(){
+'use strict';
+if(window.__NB) return;
+var hasNative=(window.NativeBle&&window.NativeBle.post)||
+  (window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.nb);
+if(!hasNative) return;
+var seq=0, pending={}, listeners={notification:[],disconnected:[]};
+function post(obj){
+  var s=JSON.stringify(obj);
+  if(window.NativeBle&&window.NativeBle.post){ window.NativeBle.post(s); return true; }
+  if(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.nb){
+    window.webkit.messageHandlers.nb.postMessage(s); return true;
+  }
+  return false;
+}
+function call(method,args){
+  return new Promise(function(resolve,reject){
+    var id=++seq; pending[id]={resolve:resolve,reject:reject};
+    if(!post({id:id,method:method,args:args||{}})){
+      delete pending[id]; reject(new Error('原生蓝牙桥不可用'));
+    }
+  });
+}
+function b64encode(bytes){
+  var bin=''; for(var i=0;i<bytes.length;i+=0x8000){
+    bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+  }
+  return btoa(bin);
+}
+function b64decode(s){
+  var bin=atob(s), out=new Uint8Array(bin.length);
+  for(var i=0;i<bin.length;i++) out[i]=bin.charCodeAt(i);
+  return out;
+}
+window.__NB={
+  _resolve:function(id,result,error){
+    var p=pending[id]; if(!p) return; delete pending[id];
+    if(error) p.reject(new Error(error)); else p.resolve(result);
+  },
+  _event:function(type,data){
+    (listeners[type]||[]).slice().forEach(function(fn){ try{fn(data);}catch(e){} });
+  },
+  call:call
+};
+
+function Characteristic(serviceUuid,uuid,props){
+  this.serviceUuid=serviceUuid; this.uuid=uuid;
+  this.properties=props||{writeWithoutResponse:true,write:true,notify:true};
+  this.value=null; this._handlers=[];
+  var self=this;
+  listeners.notification.push(function(d){
+    if(d.uuid!==uuid) return;
+    var bytes=b64decode(d.data);
+    self.value=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    var ev={target:self};
+    self._handlers.slice().forEach(function(fn){ try{fn(ev);}catch(e){} });
+  });
+}
+Characteristic.prototype.addEventListener=function(type,fn){
+  if(type==='characteristicvaluechanged') this._handlers.push(fn);
+};
+Characteristic.prototype.removeEventListener=function(type,fn){
+  this._handlers=this._handlers.filter(function(f){return f!==fn;});
+};
+Characteristic.prototype.startNotifications=function(){
+  return call('startNotifications',{service:this.serviceUuid,uuid:this.uuid}).then(function(){return this;}.bind(this));
+};
+Characteristic.prototype.stopNotifications=function(){ return Promise.resolve(this); };
+function writeImpl(self,data,withoutResponse){
+  var bytes=data instanceof Uint8Array?data:new Uint8Array(data.buffer||data,data.byteOffset||0,data.byteLength);
+  return call('write',{service:self.serviceUuid,uuid:self.uuid,data:b64encode(bytes),withoutResponse:!!withoutResponse});
+}
+Characteristic.prototype.writeValueWithoutResponse=function(d){ return writeImpl(this,d,true); };
+Characteristic.prototype.writeValueWithResponse=function(d){ return writeImpl(this,d,false); };
+Characteristic.prototype.writeValue=function(d){ return writeImpl(this,d,false); };
+Characteristic.prototype.readValue=function(){
+  return call('read',{service:this.serviceUuid,uuid:this.uuid}).then(function(r){
+    var b=b64decode(r.data); return new DataView(b.buffer,b.byteOffset,b.byteLength);
+  });
+};
+
+function Service(uuid){ this.uuid=uuid; }
+Service.prototype.getCharacteristic=function(uuid){
+  var self=this;
+  return call('getCharacteristic',{service:self.uuid,uuid:uuid}).then(function(r){
+    return new Characteristic(self.uuid,uuid,r&&r.properties);
+  });
+};
+Service.prototype.getCharacteristics=function(){ return Promise.resolve([]); };
+
+function Device(info){
+  this.name=info.name||''; this.id=info.id||'';
+  this._discHandlers=[];
+  var self=this;
+  this.gatt={
+    connected:false, device:self,
+    connect:function(){
+      return call('connect',{id:self.id}).then(function(){
+        self.gatt.connected=true;
+        return {
+          device:self, connected:true,
+          getPrimaryService:function(uuid){
+            return call('getPrimaryService',{uuid:uuid}).then(function(){ return new Service(uuid); });
+          },
+          getPrimaryServices:function(){ return Promise.resolve([]); },
+          disconnect:function(){ self.gatt.disconnect(); }
+        };
+      });
+    },
+    disconnect:function(){
+      self.gatt.connected=false;
+      call('disconnect',{}).catch(function(){});
+    }
+  };
+  listeners.disconnected.push(function(){
+    self.gatt.connected=false;
+    self._discHandlers.slice().forEach(function(fn){ try{fn({target:self});}catch(e){} });
+  });
+}
+Device.prototype.addEventListener=function(type,fn){
+  if(type==='gattserverdisconnected') this._discHandlers.push(fn);
+};
+Device.prototype.removeEventListener=function(type,fn){
+  this._discHandlers=this._discHandlers.filter(function(f){return f!==fn;});
+};
+
+var bluetooth={
+  requestDevice:function(opts){
+    opts=opts||{};
+    var services=[];
+    (opts.filters||[]).forEach(function(f){ (f.services||[]).forEach(function(s){services.push(s);}); });
+    return call('requestDevice',{acceptAll:!!opts.acceptAllDevices,services:services})
+      .then(function(info){ return new Device(info); });
+  },
+  getDevices:function(){
+    return call('getDevices',{}).then(function(list){
+      return (list||[]).map(function(info){ return new Device(info); });
+    }).catch(function(){ return []; });
+  },
+  getAvailability:function(){ return Promise.resolve(true); }
+};
+try{ Object.defineProperty(navigator,'bluetooth',{value:bluetooth,configurable:true}); }
+catch(e){ navigator.bluetooth=bluetooth; }
+window.__NB_NATIVE_APP__=true;
+})();
+
+</script>
 <style>
   :root{
     --radius:22px;
@@ -1168,6 +1321,16 @@ function isAppleTouchBrowser(){
 }
 async function downloadBin(data,name){
   const blob=new Blob([data],{type:'application/octet-stream'});
+  if(window.__NB_NATIVE_APP__&&window.__NB&&window.__NB.call){
+    try{
+      const bytes=data instanceof Uint8Array?data:new Uint8Array(data);
+      let bin=''; for(let i=0;i<bytes.length;i+=0x8000) bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+0x8000));
+      setStatus('正在保存到本机：'+name);
+      await window.__NB.call('saveDownload',{name:name,data:btoa(bin)});
+      setStatus('已保存：'+name);
+      return true;
+    }catch(e){ log('App 内保存失败，改用浏览器下载：'+errText(e,'保存失败')); }
+  }
   if(isAppleTouchBrowser()&&navigator.share&&typeof File!=='undefined'){
     for(const type of ['application/octet-stream','']){
       let file;

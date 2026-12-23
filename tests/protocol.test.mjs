@@ -407,3 +407,15 @@ assert.ok(html.includes('车端延迟保存约 8 秒'), '仪表电压延迟保�
 assert.ok(html.includes('const waits=[1000,2000,3000,3000,3000,3000]'), '仪表电压回读等满16秒');
 assert.ok(html.includes('超出已观测的单字节范围'), '仪表配置高字节非零拒绝');
 assert.ok(html.includes('车端可能把仪表配置回退到计量档位'), '计量档位不一致警告');
+
+// 原生App桥适配：有桥走原生BLE（原仓库GATT协议），无桥不覆盖Web Bluetooth
+assert.ok(html.includes('window.__NB_NATIVE_APP__=true'), '原生桥标记');
+assert.ok(html.includes('if(!hasNative) return'), '无原生桥时适配层不生效');
+assert.ok(html.includes("Object.defineProperty(navigator,'bluetooth'"), '原生桥注入navigator.bluetooth');
+assert.ok(html.includes("call('requestDevice'"), '桥扫描');
+assert.ok(html.includes("call('connect'"), '桥连接');
+assert.ok(html.includes("call('startNotifications'"), '桥通知');
+assert.ok(html.includes("call('write'"), '桥写入');
+assert.ok(html.includes("window.__NB.call('saveDownload'"), 'App内下载保存');
+assert.ok(html.indexOf('__NB_NATIVE_APP__') < html.indexOf('class BleClient'), '桥适配在BleClient之前');
+console.log('native bridge assertions passed');
