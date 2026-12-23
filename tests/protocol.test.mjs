@@ -422,3 +422,12 @@ console.log('native bridge assertions passed');
 assert.ok(html.includes('html.app-mode .tabs{position:fixed'), 'App底部导航');
 assert.ok(html.includes("classList.add('app-mode')"), 'App模式标记');
 console.log('app layout assertions passed');
+
+// 为爱发电赞赏：全页面悬浮入口 + 关于区二维码 + 点击放大
+assert.ok(html.includes('id="sponsorFab"'), '赞赏悬浮入口');
+assert.ok(html.includes('♥ 为爱发电'), '赞赏入口标注为爱发电');
+assert.ok(html.includes('id="sponsorImg" src="data:image/jpeg;base64,'), '关于区赞赏二维码内嵌');
+assert.ok(html.includes('给曾小健赞赏'), '赞赏二维码说明');
+assert.ok(html.includes("$('sponsorFab').onclick=sponsorOpen"), '点悬浮入口打开二维码');
+assert.ok(html.includes('html.app-mode #sponsorFab'), 'App模式悬浮入口避开底栏');
+console.log('sponsor assertions passed');
