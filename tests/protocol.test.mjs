@@ -419,3 +419,6 @@ assert.ok(html.includes("call('write'"), '桥写入');
 assert.ok(html.includes("window.__NB.call('saveDownload'"), 'App内下载保存');
 assert.ok(html.indexOf('__NB_NATIVE_APP__') < html.indexOf('class BleClient'), '桥适配在BleClient之前');
 console.log('native bridge assertions passed');
+assert.ok(html.includes('html.app-mode .tabs{position:fixed'), 'App底部导航');
+assert.ok(html.includes("classList.add('app-mode')"), 'App模式标记');
+console.log('app layout assertions passed');

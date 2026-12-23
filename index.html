@@ -176,6 +176,7 @@ var bluetooth={
 try{ Object.defineProperty(navigator,'bluetooth',{value:bluetooth,configurable:true}); }
 catch(e){ navigator.bluetooth=bluetooth; }
 window.__NB_NATIVE_APP__=true;
+try{document.documentElement.classList.add('app-mode');}catch(e){}
 })();
 
 </script>
@@ -583,6 +584,45 @@ html[data-theme="light"] .ws-stage{background:radial-gradient(90% 70% at 50% 0%,
  .tabs button{font-size:12px;padding:9px 0}
  #tab-bfg{flex:2.4 1 0}
 }
+
+/* ===== App 专属排版（原生壳内，网页版不受影响）=====
+   顶级思路：底部导航拇指区、吸顶毛玻璃标题、安全区、连接英雄卡、
+   大触控目标、全宽卡片、深色优先的仪表盘氛围。 */
+html.app-mode body{max-width:none;padding:0 16px calc(96px + env(safe-area-inset-bottom));
+  padding-top:env(safe-area-inset-top)}
+html.app-mode .head{position:sticky;top:0;z-index:50;margin:0 -16px;padding:14px 16px 8px;
+  -webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);
+  background:linear-gradient(180deg,var(--glass-strong),transparent)}
+html.app-mode h1{font-size:26px;font-weight:800;letter-spacing:.02em;margin:0}
+html.app-mode .sub{font-size:12px;margin:2px 0 12px;opacity:.85}
+html.app-mode #btnTheme{border-radius:99px;padding:8px 14px;font-size:13px}
+/* 底部导航：拇指热区 + 安全区 + 选中胶囊 */
+html.app-mode .tabs{position:fixed;top:auto;left:12px;right:12px;z-index:60;
+  bottom:calc(10px + env(safe-area-inset-bottom));margin:0;padding:6px;gap:2px;
+  border-radius:26px;box-shadow:0 18px 44px rgba(0,0,0,.42),inset 0 1px 0 var(--inset);
+  -webkit-backdrop-filter:blur(28px) saturate(190%);backdrop-filter:blur(28px) saturate(190%)}
+html.app-mode .tabs button{border-radius:20px;padding:12px 0;font-size:13px;font-weight:600;min-height:48px}
+html.app-mode .tabs button.active{box-shadow:0 8px 22px rgba(43,127,196,.45)}
+html.app-mode #tab-bfg{flex:2.2 1 0}
+/* 卡片：全宽、大圆角、呼吸感 */
+html.app-mode .card{border-radius:26px;padding:20px 18px;margin:14px 0}
+html.app-mode .card h2{font-size:18px;font-weight:800;margin:0 0 12px}
+/* 连接英雄卡：仪表盘氛围 */
+html.app-mode #connectCard{padding:24px 20px;border-radius:30px;
+  background:linear-gradient(145deg,rgba(59,163,245,.34),var(--glass-strong) 55%,rgba(219,39,119,.22));
+  box-shadow:0 24px 54px rgba(0,0,0,.38),inset 0 1px 0 var(--inset)}
+html.app-mode #connectCard h2{font-size:22px}
+html.app-mode #status{font-size:15px;line-height:1.65}
+html.app-mode #btnScan{flex:1.4 1 0;padding:16px 0;font-size:17px;font-weight:800;border-radius:18px;
+  box-shadow:0 12px 28px rgba(43,127,196,.5)}
+html.app-mode button{min-height:48px;border-radius:16px;font-size:15px}
+html.app-mode .row{gap:10px}
+html.app-mode select,html.app-mode input[type=text],html.app-mode input[type=number]{
+  min-height:48px;border-radius:14px;font-size:16px}
+html.app-mode .kv{padding:10px 0;font-size:15px}
+html.app-mode #logCard,html.app-mode .log{border-radius:22px}
+html.app-mode .note{font-size:13px;line-height:1.65}
+@media (max-width:360px){html.app-mode .tabs button{font-size:12px;padding:11px 0}}
 </style>
 </head>
 <body>
