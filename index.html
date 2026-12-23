@@ -3198,7 +3198,9 @@ async function bfgWriteDisVoltage(){
   const allow=r.dashVer===0x0259&&r.colorVer===0x0155&&r.centreVer===0x05CA&&r.bfgVer===0x0429;
   const verText='仪表 '+Bfg.formatVersion(r.dashVer)+' / 彩屏 '+Bfg.formatVersion(r.colorVer)+' / 中控 '+Bfg.formatVersion(r.centreVer)+' / 计量 '+Bfg.formatVersion(r.bfgVer);
   if(!allow) log('仪表电压写入：四项版本未全部命中白名单（'+verText+'），走实验写入强确认');
+  if(r.disConfig>0xFF){ bfgStatus('仪表配置回读为 0x'+r.disConfig.toString(16).toUpperCase()+'，超出已观测的单字节范围，禁止猜测写入，未发送。'); return; }
   const currentRaw=r.disConfig&0xFF;
+  const meterVolt=Bfg.nominalVoltage(r.profile);
   let targetRaw;
   try{ targetRaw=Bfg.disTarget(currentRaw,voltage); }
   catch(e){ bfgStatus(errText(e,'仪表配置无法识别')+'，未写入。'); return; }
@@ -3206,25 +3208,31 @@ async function bfgWriteDisVoltage(){
   const extraWarn=!Bfg.disObserved(currentRaw)||!Bfg.disObserved(targetRaw);
   const ok=await timedConfirm('写入仪表电压档位',
     `仪表配置 0x${currentRaw.toString(16).toUpperCase().padStart(2,'0')} → 0x${targetRaw.toString(16).toUpperCase().padStart(2,'0')}（${voltage}V）。\n\n`+
-    '这是实验性持久配置写入，可能断电保持，但未实车验证，且有计量模块损坏案例。写入只发一次，之后自动回读；关空开后请重新读取确认是否保持。'+
+    '这是实验性持久配置写入，可能断电保持，但未实车验证，且有计量模块损坏案例。写入只发一次，车端延迟保存约 8 秒，之后自动回读最长等 16 秒；期间不要关机、不要关空开、不要断开蓝牙。关空开后请重新读取确认是否保持。'+
+    (meterVolt>0&&meterVolt!==voltage?'\n\n⚠ 计量模块当前是 '+meterVolt+'V 档，与目标仪表 '+voltage+'V 不一致，车端可能把仪表配置回退到计量档位。建议先把电量档位写成 '+voltage+'V，再写仪表电压。':'')+
     (allow?'\n\n四项固件版本已命中白名单：'+verText+'。':'\n\n⚠ 四项固件版本未全部命中白名单（需 2.5.9 / 1.5.5 / 5.12.10 / 4.2.9，当前 '+verText+'），这台车未经验证，实验写入可能导致计量模块损坏或数据显示异常。')+
     (extraWarn?'\n\n该仪表配置值不在已观测范围内，未经验证。':''),
     30,allow?'我理解风险，确认写入仪表电压档位':'我理解未命中白名单的损坏风险，仍实验写入');
   if(!ok){ bfgStatus('已取消写入仪表电压档位，未发送。'); return; }
   await panelAction(async()=>{
-    const nowRaw=(await client.readRegister(DIS_BOARD,0x92,2))&0xFF;
-    if(nowRaw!==currentRaw) throw new Error('仪表配置在确认后发生变化，本次未写入，请重新读取');
+    const nowFull=await client.readRegister(DIS_BOARD,0x92,2);
+    if(nowFull!==currentRaw) throw new Error('仪表配置在确认后发生变化（当前 0x'+nowFull.toString(16).toUpperCase()+'），本次未写入，请重新读取');
     bfgStatus('正在写入仪表电压配置…');
     const payload=new Uint8Array([targetRaw,0x00]);
-    await client.writeRegister(DIS_BOARD,0x92,payload,2200);
+    const ack=await client.writeRegister(DIS_BOARD,0x92,payload,2200);
+    log('仪表电压写入已发送 0x'+currentRaw.toString(16).toUpperCase().padStart(2,'0')+' → 0x'+targetRaw.toString(16).toUpperCase().padStart(2,'0')+'，ACK='+(ack?'收到':'未收到')+'，'+verText);
+    // DIS 固件对 0x92 只登记待保存值，约 8 秒后才落盘；太早回读必然还是旧值。
     let after=-1;
-    for(let attempt=1;attempt<=4;attempt++){
-      await sleep(attempt===1?700:1000);
-      after=(await client.readRegister(DIS_BOARD,0x92,2,4500))&0xFF;
+    const waits=[1000,2000,3000,3000,3000,3000];
+    for(let attempt=0;attempt<waits.length;attempt++){
+      bfgStatus('写入已发送，车端延迟保存中，不要关机/关空开/断开蓝牙，等待回读确认（'+(attempt+1)+'/'+waits.length+'）…');
+      await sleep(waits[attempt]);
+      after=await client.readRegister(DIS_BOARD,0x92,2,4500);
+      log('仪表电压回读 '+(attempt+1)+'/'+waits.length+'：0x'+after.toString(16).toUpperCase()+'，目标 0x'+targetRaw.toString(16).toUpperCase().padStart(2,'0'));
       if(after===targetRaw) break;
     }
     if(after!==targetRaw)
-      throw new Error('仪表配置连续回读仍与目标不一致，请重新连接读取当前配置');
+      throw new Error('等满 16 秒回读仍为 0x'+after.toString(16).toUpperCase()+'（目标 0x'+targetRaw.toString(16).toUpperCase().padStart(2,'0')+'，写入 ACK '+(ack?'已收到':'未收到')+'）。车端未接受或已回退：先确认计量档位与目标电压一致、车辆通电静止，再重试；仍不行把日志截图发回。');
     saveLastSetting(client.identity.serial,{dis92:targetRaw});
     bfgStatus('仪表电压配置已回读为目标值；是否断电保持未实车验证，关空开后重新读取确认。正在重新读取参数…');
     renderBfg(await readBfgAll());

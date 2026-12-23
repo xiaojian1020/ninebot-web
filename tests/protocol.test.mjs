@@ -403,3 +403,7 @@ assert.ok(!html.includes('本次未发送写入指令。当前版本'), '白名�
 assert.ok(html.includes('可能断电保持，但断电保持未实车验证'), '仪表电压持久化未验证标注');
 
 console.log('protocol.test.mjs: all assertions passed');
+assert.ok(html.includes('车端延迟保存约 8 秒'), '仪表电压延迟保存提示');
+assert.ok(html.includes('const waits=[1000,2000,3000,3000,3000,3000]'), '仪表电压回读等满16秒');
+assert.ok(html.includes('超出已观测的单字节范围'), '仪表配置高字节非零拒绝');
+assert.ok(html.includes('车端可能把仪表配置回退到计量档位'), '计量档位不一致警告');
