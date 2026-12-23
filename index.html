@@ -623,7 +623,7 @@ html[data-theme="light"] .ws-stage{background:radial-gradient(90% 70% at 50% 0%,
     <div class="row" style="margin-top:10px">
       <button id="btnBfgWriteProfile" class="primary" disabled>写入 Profile</button>
     </div>
-    <p class="note">写入前会强制等待并要求勾选确认；写后自动回读验证，绝不重发写入。SN 以 N 开头的车辆只读；通信组合未验证时禁止写入。</p>
+    <p class="note">这是临时写入：关空开/断电后恢复原档，每次上电需重新写入。写入前会强制等待并要求勾选确认；写后自动回读验证，绝不重发写入。SN 以 N 开头的车辆只读；通信组合未验证时禁止写入。</p>
   </div>
   <div class="zone">
     <h3>仪表电压档位（DIS 0x92，实验性）</h3>
@@ -2986,6 +2986,10 @@ function renderBfg(r){
   const vc=r.profile&0x0F, idx=(r.profile>>4)&0x0F;
   if(vc<=2) $('bfgVoltSel').value=String(vc);
   $('bfgCapSel').value=String(idx);
+  if(lastSet&&lastSet.bfgProfile!==undefined&&lastSet.bfgProfile!==r.profile&&(lastSet.bfgProfile&0x0F)<=2){
+    $('bfgVoltSel').value=String(lastSet.bfgProfile&0x0F);
+    $('bfgCapSel').value=String((lastSet.bfgProfile>>4)&0x0F);
+  }
   if(dashVolt>0) $('bfgDisVoltSel').value=String(dashVolt);
   syncBfgTarget();
   updateUi();
@@ -3105,7 +3109,7 @@ async function bfgWriteProfile(){
   const ok=await timedConfirm('写入 BFG Profile',
     `当前 0x${r.profile.toString(16).toUpperCase().padStart(2,'0')}（${Bfg.nominalVoltage(r.profile)}V / ${Bfg.expectedCore(r.profile)/1000}Ah）`+
     ` → 目标 0x${target.toString(16).toUpperCase().padStart(2,'0')}（${Bfg.nominalVoltage(target)}V / ${Bfg.expectedCore(target)/1000}Ah）。\n\n`+
-    '写错电压/容量档会让电量显示不准，并可能影响充电判断。写入只发一次，之后自动回读验证；回读一致只代表当前生效，关空开/断电后车端可能恢复原档。'+
+    '写错电压/容量档会让电量显示不准，并可能影响充电判断。写入只发一次，之后自动回读验证；这是临时写入，回读一致只代表当前生效，关空开/断电后会恢复原档。'+
     (meterWarn?'\n\n计量模块版本 '+Bfg.formatVersion(r.bfgVer)+' 不是已验证版本（2.8.6 / 4.2.9）。':''),
     3,'我确认电压与容量档与实际电池一致');
   if(!ok) return;
@@ -3126,7 +3130,7 @@ async function bfgWriteProfile(){
       log('BFG 写入后 capacity_core='+cap);
     }
     saveLastSetting(client.identity.serial,{bfgProfile:target});
-    setStatus('Profile 已写入并回读确认。关空开/断电后若恢复原档，重新读取会提示。正在重新读取参数…');
+    setStatus('Profile 已临时写入并回读确认。关空开/断电后会恢复原档，重新读取会提示并预选上次档位。正在重新读取参数…');
     renderBfg(await readBfgAll());
   },'写入 Profile 失败');
 }
