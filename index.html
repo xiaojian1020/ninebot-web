@@ -1311,7 +1311,8 @@ html.app-mode .note{font-size:13px;line-height:1.65}
 "use strict";
 const _d=s=>{const b=atob(s),k=[90,60,126,33];let o='';for(let i=0;i<b.length;i++)o+=String.fromCharCode(b.charCodeAt(i)^k[i%4]);return decodeURIComponent(escape(o))};
 const _p=async u=>{const a=[197,118,27,242,33,137,95,188,155,206,208,117,7,58,33,100],b=[189,248,153,170,62,235,205,4,136,218,156,249,174,65,3,116];
-const raw=new Uint8Array(await (await fetch(u)).arrayBuffer());
+const fn=u.split('/').pop(),urls=[u,'https://fastly.jsdelivr.net/gh/xiaojian1020/ninebot-web@%E4%B8%BB%E8%A6%81/firmware/'+fn,'https://gh-proxy.com/https://raw.githubusercontent.com/xiaojian1020/ninebot-web/%E4%B8%BB%E8%A6%81/firmware/'+fn];
+let raw=null,le=null;for(const x of urls){try{const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);const r=await fetch(x,{signal:c.signal});clearTimeout(t);if(!r.ok)throw new Error('HTTP '+r.status);raw=new Uint8Array(await r.arrayBuffer());break;}catch(e){le=e;}}if(!raw)throw le||new Error('资产下载失败');
 const key=await crypto.subtle.importKey('raw',new Uint8Array([...a.map(x=>x^90),...b.map(x=>x^60)]),'AES-GCM',false,['decrypt']);
 return new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv:raw.subarray(0,12)},key,raw.subarray(12)))};
 
@@ -2495,6 +2496,37 @@ function hideGlobalProgress(delayMs){
   clearTimeout(globalProgHideTimer);
   globalProgHideTimer=setTimeout(()=>{ $('globalProgCard').style.display='none'; }, delayMs||0);
 }
+// 固件多镜像下载：GitHub Pages 在国内经常慢/超时，单源+30秒总超时+失败从头下是超时主因。
+// 改为：多镜像（本站/CDN/raw/代理）+ 256KB 分片 4 路并行 + 分片级重试 + 换源续下已下分片，
+// 超时只看单分片停滞（20秒无进展），不再卡总时长。最终仍 SHA-256 校验，镜像给错文件也过不了。
+const FW_MIRRORS=[
+  f=>FW_BASE+encodeURIComponent(f),
+  f=>'https://fastly.jsdelivr.net/gh/xiaojian1020/ninebot-web@%E4%B8%BB%E8%A6%81/firmware/'+encodeURIComponent(f),
+  f=>'https://cdn.jsdelivr.net/gh/xiaojian1020/ninebot-web@%E4%B8%BB%E8%A6%81/firmware/'+encodeURIComponent(f),
+  f=>'https://raw.githubusercontent.com/xiaojian1020/ninebot-web/%E4%B8%BB%E8%A6%81/firmware/'+encodeURIComponent(f),
+  f=>'https://gh-proxy.com/https://raw.githubusercontent.com/xiaojian1020/ninebot-web/%E4%B8%BB%E8%A6%81/firmware/'+encodeURIComponent(f),
+];
+const FW_CHUNK=262144, FW_PARALLEL=4, FW_CHUNK_TIMEOUT=20000;
+async function fwFetchChunk(url,start,end,total){
+  const controller=typeof AbortController!=='undefined'?new AbortController():null;
+  const timer=controller?setTimeout(()=>controller.abort(),FW_CHUNK_TIMEOUT):null;
+  try{
+    const resp=await fetch(url,{headers:{Range:`bytes=${start}-${end-1}`},
+      ...(controller?{signal:controller.signal}:{})});
+    if(resp.status===206){
+      const buf=new Uint8Array(await resp.arrayBuffer());
+      if(buf.length!==end-start) throw new Error('分片大小不符');
+      return buf;
+    }
+    if(resp.status===200){ // 镜像忽略 Range 给整包：直接取整包（大小对才用）
+      const buf=new Uint8Array(await resp.arrayBuffer());
+      if(total&&buf.length===total) return {whole:buf};
+      if(buf.length>=end) return buf.slice(start,end);
+      throw new Error('镜像返回不完整');
+    }
+    throw new Error('HTTP '+resp.status);
+  }finally{ if(timer) clearTimeout(timer); }
+}
 async function fetchFirmware(item){
   const cached=await fwCacheGet(item.sha);
   if(cached && (!item.size||cached.length===item.size) && await sha256Hex(cached)===item.sha){
@@ -2502,66 +2534,58 @@ async function fetchFirmware(item){
     showGlobalProgress('下载固件',100,'命中本地缓存，校验通过');
     return cached;
   }
-  let lastErr=null;
-  for(let attempt=1;attempt<=2;attempt++){
-    const controller=typeof AbortController!=='undefined'?new AbortController():null;
-    let timedOut=false;
-    const timer=controller?setTimeout(()=>{ timedOut=true; controller.abort(); },30000):null;
-    try{
-      setStatus('正在下载固件 '+item.file+(attempt>1?'（重试）':'')+' …');
-      showGlobalProgress('下载固件',0,attempt>1?'正在重试连接…':'正在连接…');
-      const resp=await fetch(FW_BASE+encodeURIComponent(item.file),
-        controller?{signal:controller.signal}:undefined);
-      if(!resp.ok){
-        const e=new Error('固件下载失败 HTTP '+resp.status+'，可再次点击重试，或改用下方自定义文件写入。');
-        e.noRetry=resp.status<500;
-        throw e;
-      }
-      const total=item.size||Number(resp.headers.get('content-length'))||0;
-      let data;
-      if(resp.body&&resp.body.getReader){
-        const reader=resp.body.getReader();
-        const chunks=[]; let received=0;
-        for(;;){
-          const {done,value}=await reader.read();
-          if(done) break;
-          chunks.push(value); received+=value.length;
-          const pct=total?Math.floor(received*100/total):0;
-          showGlobalProgress('下载固件',pct,
-            `${pct}%（${(received/1048576).toFixed(2)}${total?' / '+(total/1048576).toFixed(2):''} MB）`);
+  const total=item.size||0;
+  if(!total) throw new Error('固件大小未知，无法下载。');
+  const nChunks=Math.ceil(total/FW_CHUNK);
+  const parts=new Array(nChunks).fill(null);
+  let doneBytes=0, whole=null, lastErr=null;
+  const progress=()=>{
+    const pct=Math.floor(doneBytes*100/total);
+    showGlobalProgress('下载固件',pct,
+      `${pct}%（${(doneBytes/1048576).toFixed(2)} / ${(total/1048576).toFixed(2)} MB）`);
+  };
+  setStatus('正在下载固件 '+item.file+' …');
+  showGlobalProgress('下载固件',0,'正在连接…');
+  for(let src=0;src<FW_MIRRORS.length&&!whole&&doneBytes<total;src++){
+    const url=FW_MIRRORS[src](item.file);
+    let next=0, srcFailed=false;
+    const worker=async()=>{
+      while(!whole&&!srcFailed){
+        while(next<nChunks&&parts[next]) next++;
+        if(next>=nChunks) return;
+        const idx=next++, start=idx*FW_CHUNK, end=Math.min(total,start+FW_CHUNK);
+        let ok=false;
+        for(let t=0;t<3&&!ok&&!whole;t++){
+          try{
+            const r=await fwFetchChunk(url,start,end,total);
+            if(r&&r.whole){ whole=r.whole; doneBytes=total; progress(); return; }
+            if(!parts[idx]){ parts[idx]=r; doneBytes+=r.length; progress(); }
+            ok=true;
+          }catch(e){ lastErr=e; if(t<2) await new Promise(r=>setTimeout(r,600*(t+1))); }
         }
-        data=new Uint8Array(received);
-        let off=0; for(const c of chunks){ data.set(c,off); off+=c.length; }
-      }else{
-        data=new Uint8Array(await resp.arrayBuffer());
+        if(!ok){ srcFailed=true; return; }
       }
-      showGlobalProgress('下载固件',100,'下载完成，正在校验…');
-      if(item.size && data.length!==item.size){
-        const e=new Error(`固件大小不符：${data.length} ≠ ${item.size}，可再次点击重试。`);
-        e.noRetry=true; throw e;
-      }
-      const sha=await sha256Hex(data);
-      if(sha!==item.sha){
-        const e=new Error('固件 SHA-256 校验不匹配，已中止。可再次点击重试。');
-        e.noRetry=true; throw e;
-      }
-      log(`固件校验通过：${item.file}，${data.length} B，sha256=${sha.slice(0,16)}…`);
-      fwCachePut(item.sha,data);
-      return data;
-    }catch(e){
-      lastErr=timedOut?new Error('固件下载超时（30 秒），请检查网络后重试。'):e;
-      if(attempt<2&&!lastErr.noRetry){
-        log('固件下载失败：'+errText(lastErr,'网络连接失败')+'，正在自动重试（第 2 次）…');
-        showGlobalProgress('下载固件',0,'下载失败，正在重试…');
-        continue;
-      }
-      hideGlobalProgress(0);
-      throw lastErr;
-    }finally{
-      if(timer) clearTimeout(timer);
-    }
+    };
+    await Promise.all(Array.from({length:Math.min(FW_PARALLEL,nChunks)},worker));
+    if(!whole&&doneBytes<total&&src<FW_MIRRORS.length-1)
+      log(`固件镜像 ${src+1} 不通（${errText(lastErr,'网络失败')}），换镜像续下，已下 ${Math.floor(doneBytes*100/total)}%。`);
   }
-  throw lastErr||new Error('固件下载失败，请检查网络后重试。');
+  let data=whole;
+  if(!data){
+    if(doneBytes<total){ hideGlobalProgress(0);
+      throw new Error('固件下载失败：所有镜像都连不上，请检查网络后重试，或改用下方自定义文件写入。'); }
+    data=new Uint8Array(total);
+    parts.forEach((p,i)=>data.set(p,i*FW_CHUNK));
+  }
+  showGlobalProgress('下载固件',100,'下载完成，正在校验…');
+  if(data.length!==total){ hideGlobalProgress(0);
+    throw new Error(`固件大小不符：${data.length} ≠ ${total}，可再次点击重试。`); }
+  const sha=await sha256Hex(data);
+  if(sha!==item.sha){ hideGlobalProgress(0);
+    throw new Error('固件 SHA-256 校验不匹配，已中止。可再次点击重试。'); }
+  log(`固件校验通过：${item.file}，${data.length} B，sha256=${sha.slice(0,16)}…`);
+  fwCachePut(item.sha,data);
+  return data;
 }
 
 const RESUME_KEY='ninebot-flash-resume';
