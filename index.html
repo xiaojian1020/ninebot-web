@@ -590,7 +590,7 @@ html[data-theme="light"] .ws-stage{background:radial-gradient(90% 70% at 50% 0%,
   <h1>九号调试</h1>
   <button id="btnTheme" type="button" aria-label="切换到浅色主题">☀️ 浅色</button>
 </div>
-<div class="sub">Encryption2 认证 · DIS/TFT/MCU 固件写入与回滚 · 需 Bluefy（iOS）或 Chrome/Edge（安卓/电脑）</div>
+<div class="sub" id="appSub">Encryption2 认证 · DIS/TFT/MCU 固件写入与回滚 · 需 Bluefy（iOS）或 Chrome/Edge（安卓/电脑）</div>
 <nav class="tabs glass" id="tabs" role="tablist" aria-label="页面切换">
   <button type="button" data-page="home" class="active" role="tab" id="tab-home" aria-controls="page-home" aria-selected="true">首页</button>
   <button type="button" data-page="firmware" role="tab" id="tab-firmware" aria-controls="page-firmware" aria-selected="false" tabindex="-1">固件</button>
@@ -6015,6 +6015,7 @@ updateUi();
     try{ localStorage.setItem('ninebot-theme',next); }catch(e){}
     syncThemeBtn();
   };
+  if(window.__NB_NATIVE_APP__) $('appSub').textContent='Encryption2 认证 · DIS/TFT/MCU 固件写入与回滚 · App 原生蓝牙连接';
   if(!navigator.bluetooth){
     $('btWarn').style.display='block';
     setStatus('当前浏览器不支持 Web Bluetooth。iOS 请用 Bluefy 打开本页，安卓/电脑请用 Chrome 或 Edge。');
