@@ -362,4 +362,9 @@ assert.ok(html.includes("name==='workshop'&&!wsUnlocked()"), '工坊页签门禁
 assert.ok(html.includes("'ninebot-ws-unlocked'"), '工坊解锁状态持久化');
 assert.ok(html.includes("saved==='workshop'&&!wsUnlocked()"), '未解锁恢复页面回首页');
 
+// 认证竞态：连接/登录与配对互斥，认证中禁用配对按钮
+assert.ok(html.includes('let authBusy=false'), 'authBusy锁');
+assert.ok(html.includes('if(!client.identity||authBusy||rescueRunning) return'), 'doPair互斥');
+assert.ok(html.includes('otaInProgress||authBusy||rescueRunning'), '认证中禁用配对按钮');
+
 console.log('protocol.test.mjs: all assertions passed');

@@ -2047,6 +2047,7 @@ const DisplayCap={
 
 const client=new BleClient();
 let otaInProgress=false;
+let authBusy=false;
 let flashAbort=false;
 let flashLockKind=null;      // 下载/准备阶段的锁定类型（DIS/TFT）
 let currentFlashKind=null;   // 实际写入中的类型
@@ -2139,7 +2140,7 @@ function updateUi(){
     $('vSerial').textContent=client.identity.serial;
     $('vSaved').innerHTML=client.identity.savedKey?'<span class="pill ok">有</span>':'<span class="pill warn">无，需配对</span>';
     $('vAuth').innerHTML=client.authenticated?'<span class="pill ok">已认证</span>':'<span class="pill bad">未认证</span>';
-    $('btnPair').disabled=client.authenticated||otaInProgress;
+    $('btnPair').disabled=client.authenticated||otaInProgress||authBusy||rescueRunning;
   }
   document.querySelectorAll('#fwButtons button').forEach(b=>{
     b.disabled=!client.authenticated||otaInProgress;
@@ -2479,6 +2480,8 @@ async function flashCustom(kind){
   await runFlash(kind, sel.data, sel.name);
 }
 async function doConnect(unfiltered, existingDevice){
+  if(authBusy) return;
+  authBusy=true; updateUi();
   try{
     setStatus(existingDevice?'正在重新连接车辆…':'正在打开蓝牙选择器…');
     showReconnectButton(false);
@@ -2507,7 +2510,8 @@ async function doConnect(unfiltered, existingDevice){
   }catch(e){
     setStatus('连接失败：'+errText(e,'未选择设备或连接被取消'));
     showReconnectButton(true);
-    updateUi();
+  }finally{
+    authBusy=false; updateUi();
   }
 }
 
@@ -2533,11 +2537,11 @@ async function doReconnect(){
   await doConnect(true, device);
 }
 async function doPair(){
-  if(!client.identity) return;
+  if(!client.identity||authBusy||rescueRunning) return;
+  authBusy=true; updateUi();
+  try{
   const ok=await modalConfirm('确认临时配对','配对会更新连接密钥。请在 60 秒内按下车辆按键确认。','开始配对');
   if(!ok) return;
-  $('btnPair').disabled=true;
-  try{
     const key16=await client.pair(client.identity);
     const persisted=storeKey(client.identity.serial, key16);
     client.identity.savedKey=true;
@@ -2546,8 +2550,9 @@ async function doPair(){
       :'配对及车辆认证成功，但密钥保存到本机失败，仅保留在本次页面会话，刷新后需重新配对。');
   }catch(e){
     setStatus('配对失败：'+errText(e,'车辆未响应或配对被取消'));
+  }finally{
+    authBusy=false; updateUi();
   }
-  updateUi();
 }
 
 
