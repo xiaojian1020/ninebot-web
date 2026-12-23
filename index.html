@@ -634,7 +634,7 @@ html[data-theme="light"] .ws-stage{background:radial-gradient(90% 70% at 50% 0%,
     <div class="row" style="margin-top:10px">
       <button id="btnBfgWriteDis" disabled>写入仪表电压档位</button>
     </div>
-    <p class="note">原版标注为持久配置，可能断电保持，但断电保持未实车验证，且有计量模块损坏案例。仅当仪表 / 彩屏 / 中控 / 计量模块四项固件版本全部命中白名单时才允许写入，确认需等待 30 秒。写入后关空开再读取，才能确认这台车是否保持。</p>
+    <p class="note">原版标注为持久配置，可能断电保持，但断电保持未实车验证，且有计量模块损坏案例。仪表 / 彩屏 / 中控 / 计量模块四项固件版本全部命中白名单（2.5.9 / 1.5.5 / 5.12.10 / 4.2.9）为已验证组合；未命中也可实验写入，但确认弹窗会明示当前版本与损坏风险，须等 30 秒并勾选。写入后关空开再读取，才能确认这台车是否保持。</p>
   </div>
 </div>
 
@@ -2987,6 +2987,9 @@ function renderBfg(r){
     warns.push('⚠ 该车辆 SN 以 N 开头，仅允许读取，不发送任何写入指令。');
   if(r.bfgVer!==0x0286&&r.bfgVer!==0x0429)
     warns.push('⚠ 计量模块版本不是已验证的 2.8.6 / 4.2.9，写入需额外确认。');
+  warns.push((r.dashVer===0x0259&&r.colorVer===0x0155&&r.centreVer===0x05CA&&r.bfgVer===0x0429)
+    ?'仪表电压白名单已命中（2.5.9 / 1.5.5 / 5.12.10 / 4.2.9），当前仪表配置 0x'+(r.disConfig&0xFF).toString(16).toUpperCase().padStart(2,'0')+'。'
+    :'⚠ 仪表电压白名单未命中（需 2.5.9 / 1.5.5 / 5.12.10 / 4.2.9），当前仪表配置 0x'+(r.disConfig&0xFF).toString(16).toUpperCase().padStart(2,'0')+'，写入走实验强确认。');
   const lastSet=client.identity?lastSetting(client.identity.serial):null;
   if(lastSet&&lastSet.bfgProfile!==undefined&&lastSet.bfgProfile!==r.profile)
     warns.push('⚠ 上次写入 Profile 0x'+lastSet.bfgProfile.toString(16).toUpperCase().padStart(2,'0')+'，当前 0x'+r.profile.toString(16).toUpperCase().padStart(2,'0')+'，关空开/断电后可能已恢复原档，需重新写入。');
@@ -3193,10 +3196,8 @@ async function bfgWriteDisVoltage(){
     bfgStatus('该序列号以 N 开头，仅允许读取，不发送任何写入指令。'); return;
   }
   const allow=r.dashVer===0x0259&&r.colorVer===0x0155&&r.centreVer===0x05CA&&r.bfgVer===0x0429;
-  if(!allow){
-    bfgStatus('当前车辆不满足仪表电压写入条件（仪表/彩屏/中控/计量模块四项版本未全部命中白名单），本次未发送写入指令。当前版本：仪表 '+Bfg.formatVersion(r.dashVer)+' / 彩屏 '+Bfg.formatVersion(r.colorVer)+' / 中控 '+Bfg.formatVersion(r.centreVer)+' / 计量 '+Bfg.formatVersion(r.bfgVer)+'。');
-    return;
-  }
+  const verText='仪表 '+Bfg.formatVersion(r.dashVer)+' / 彩屏 '+Bfg.formatVersion(r.colorVer)+' / 中控 '+Bfg.formatVersion(r.centreVer)+' / 计量 '+Bfg.formatVersion(r.bfgVer);
+  if(!allow) log('仪表电压写入：四项版本未全部命中白名单（'+verText+'），走实验写入强确认');
   const currentRaw=r.disConfig&0xFF;
   let targetRaw;
   try{ targetRaw=Bfg.disTarget(currentRaw,voltage); }
@@ -3206,8 +3207,9 @@ async function bfgWriteDisVoltage(){
   const ok=await timedConfirm('写入仪表电压档位',
     `仪表配置 0x${currentRaw.toString(16).toUpperCase().padStart(2,'0')} → 0x${targetRaw.toString(16).toUpperCase().padStart(2,'0')}（${voltage}V）。\n\n`+
     '这是实验性持久配置写入，可能断电保持，但未实车验证，且有计量模块损坏案例。写入只发一次，之后自动回读；关空开后请重新读取确认是否保持。'+
+    (allow?'\n\n四项固件版本已命中白名单：'+verText+'。':'\n\n⚠ 四项固件版本未全部命中白名单（需 2.5.9 / 1.5.5 / 5.12.10 / 4.2.9，当前 '+verText+'），这台车未经验证，实验写入可能导致计量模块损坏或数据显示异常。')+
     (extraWarn?'\n\n该仪表配置值不在已观测范围内，未经验证。':''),
-    30,'我理解风险，确认写入仪表电压档位');
+    30,allow?'我理解风险，确认写入仪表电压档位':'我理解未命中白名单的损坏风险，仍实验写入');
   if(!ok){ bfgStatus('已取消写入仪表电压档位，未发送。'); return; }
   await panelAction(async()=>{
     const nowRaw=(await client.readRegister(DIS_BOARD,0x92,2))&0xFF;

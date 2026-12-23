@@ -397,7 +397,9 @@ assert.ok(html.includes('未连接认证，未写入'), '未认证点写入有�
 assert.ok(html.includes('已取消写入仪表电压档位，未发送'), '取消仪表电压写入有提示');
 assert.ok(html.includes("'写入仪表电压档位失败',bfgStatus"), '仪表电压写入失败显示在校准页');
 assert.ok(html.includes("'写入 Profile 失败',bfgStatus"), 'Profile写入失败显示在校准页');
-assert.ok(html.includes('四项版本未全部命中白名单'), '白名单拦截说明原因');
+assert.ok(html.includes('四项固件版本未全部命中白名单'), '白名单未命中明示版本');
+assert.ok(html.includes('仍实验写入'), '白名单未命中可强确认实验写入');
+assert.ok(!html.includes('本次未发送写入指令。当前版本'), '白名单不再硬拦截');
 assert.ok(html.includes('可能断电保持，但断电保持未实车验证'), '仪表电压持久化未验证标注');
 
 console.log('protocol.test.mjs: all assertions passed');
