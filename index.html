@@ -644,9 +644,10 @@ html[data-theme="light"] .ws-stage{background:radial-gradient(90% 70% at 50% 0%,
   <div class="field"><label>40 A</label>
     <input type="range" id="currentRange" min="40" max="85" step="1" value="40" disabled aria-label="电流调节，40到85安，先检测当前电流后解锁">
     <span class="val">85 A</span></div>
-  <p class="note">先点「检测当前电流」，回读在 40–85A 内才解锁滑杆；松手自动发送（原 APK 行为）。连接与配对走首页「扫描车辆 / 临时配对」，自定义密钥走救砖页手动密钥。</p>
+  <p class="note">先点「检测当前电流」，回读在 40–85A 内才解锁滑杆；松手自动发送（原 APK 行为）。关空开/断电后车端会恢复默认电流，重新检测后可一键恢复上次设置。连接与配对走首页「扫描车辆 / 临时配对」，自定义密钥走救砖页手动密钥。</p>
   <div class="row" style="margin-top:10px">
     <button id="btnCurrentDetect" class="primary">检测当前电流</button>
+    <button id="btnCurrentRestore" style="display:none">恢复上次电流</button>
   </div>
   <p class="note" id="currentNote">超过 75A 车端可能无回包。请勿在行驶中调节。</p>
 </div>
@@ -2976,6 +2977,11 @@ function renderBfg(r){
     warns.push('⚠ 该车辆 SN 以 N 开头，仅允许读取，不发送任何写入指令。');
   if(r.bfgVer!==0x0286&&r.bfgVer!==0x0429)
     warns.push('⚠ 计量模块版本不是已验证的 2.8.6 / 4.2.9，写入需额外确认。');
+  const lastSet=client.identity?lastSetting(client.identity.serial):null;
+  if(lastSet&&lastSet.bfgProfile!==undefined&&lastSet.bfgProfile!==r.profile)
+    warns.push('⚠ 上次写入 Profile 0x'+lastSet.bfgProfile.toString(16).toUpperCase().padStart(2,'0')+'，当前 0x'+r.profile.toString(16).toUpperCase().padStart(2,'0')+'，关空开/断电后可能已恢复原档，需重新写入。');
+  if(lastSet&&lastSet.dis92!==undefined&&lastSet.dis92!==(r.disConfig&0xFF))
+    warns.push('⚠ 上次写入仪表配置 0x'+lastSet.dis92.toString(16).toUpperCase().padStart(2,'0')+'，当前 0x'+(r.disConfig&0xFF).toString(16).toUpperCase().padStart(2,'0')+'，关空开/断电后可能已恢复。');
   $('bfgWarn').textContent=warns.join(' ');
   const vc=r.profile&0x0F, idx=(r.profile>>4)&0x0F;
   if(vc<=2) $('bfgVoltSel').value=String(vc);
@@ -2991,6 +2997,15 @@ function syncBfgTarget(){
   $('bfgTarget').textContent=
     `0x${profile.toString(16).toUpperCase().padStart(2,'0')}（${Bfg.nominalVoltage(profile)}V / ${core>0?(core/1000)+'Ah':'—'}）`;
   return profile;
+}
+const LAST_SET_KEY='ninebot-last-settings';
+function lastSettings(){ try{ return JSON.parse(localStorage.getItem(LAST_SET_KEY)||'{}'); }catch(e){ return {}; } }
+function lastSetting(serial){ return serial?(lastSettings()[serial]||null):null; }
+function saveLastSetting(serial,patch){
+  if(!serial) return;
+  const all=lastSettings();
+  all[serial]={...(all[serial]||{}),...patch,ts:Date.now()};
+  try{ localStorage.setItem(LAST_SET_KEY,JSON.stringify(all)); }catch(e){}
 }
 function timedConfirm(title,body,seconds,checkLabel){
   return new Promise(resolve=>{
@@ -3021,9 +3036,9 @@ function timedConfirm(title,body,seconds,checkLabel){
     $('modalOk').onclick=()=>done(true);
     $('modalCancel').onclick=()=>done(false);
   });
-  $('currentRange').oninput=e=>{ $('currentValue').textContent=e.target.value+' A'; };
-  $('currentRange').onchange=async e=>{
-    const a=Number(e.target.value);
+}
+function initCurrent(){
+  async function sendCurrent(a){
     $('currentValue').textContent=a+' A';
     if(!client.authenticated){ $('currentNote').textContent='未连接，请先连接并完成配对。'; log('电流调节：未连接，未发送'); return; }
     if(otaInProgress||panelBusy){ $('currentNote').textContent='正在刷写或操作中，未发送。'; log('电流调节：刷写/操作中，未发送'); return; }
@@ -3036,13 +3051,19 @@ function timedConfirm(title,body,seconds,checkLabel){
       $('currentState').textContent=back+' A';
       $('currentRange').value=Math.max(40,Math.min(85,back));
       $('currentValue').textContent=back+' A';
-      $('currentNote').textContent=back===a?('电流 '+a+'A 已发送，回读确认一致。'):('已发送 '+a+'A，回读为 '+back+'A，请确认车型是否适用。');
+      if(back===a){
+        saveLastSetting(client.identity.serial,{current:a});
+        $('btnCurrentRestore').style.display='none';
+      }
+      $('currentNote').textContent=back===a?('电流 '+a+'A 已发送，回读确认一致。关空开/断电后会恢复默认，需重新发送。'):('已发送 '+a+'A，回读为 '+back+'A，请确认车型是否适用。');
       log('电流 '+a+'A 已发送，回读 '+back+'A');
     }catch(err){
       $('currentNote').textContent='发送/回读失败：'+errText(err,'车辆未响应')+(a>75?'（超过 75A 车端可能无回包）':'');
       log('电流调节失败：'+errText(err,'车辆未响应'));
     }
-  };
+  }
+  $('currentRange').oninput=e=>{ $('currentValue').textContent=e.target.value+' A'; };
+  $('currentRange').onchange=e=>sendCurrent(Number(e.target.value));
   $('btnCurrentDetect').onclick=async ()=>{
     if(!client.authenticated){ $('currentNote').textContent='未连接，请先连接并完成配对。'; return; }
     try{
@@ -3052,8 +3073,15 @@ function timedConfirm(title,body,seconds,checkLabel){
       if(v>=40&&v<=85){ currentDetectedSerial=client.identity?client.identity.serial:null; $('currentRange').value=v; $('currentValue').textContent=v+' A'; }
       else currentDetectedSerial=null;
       updateUi();
+      const saved=client.identity?lastSetting(client.identity.serial):null;
+      const restoreBtn=$('btnCurrentRestore');
+      if(v>=40&&v<=85&&saved&&saved.current>=40&&saved.current<=85&&saved.current!==v){
+        restoreBtn.textContent='恢复上次 '+saved.current+'A';
+        restoreBtn.style.display='';
+        restoreBtn.onclick=()=>sendCurrent(saved.current);
+      }else restoreBtn.style.display='none';
       $('currentNote').textContent=(v>=40&&v<=85)
-        ?('当前电流 '+v+'A（DIS 寄存器 0xA6），滑杆已解锁。')
+        ?('当前电流 '+v+'A（DIS 寄存器 0xA6），滑杆已解锁。'+(restoreBtn.style.display===''?'上次设置 '+saved.current+'A，关空开/断电后已恢复默认，点「恢复上次 '+saved.current+'A」重新发送。':''))
         :('回读 '+v+'A，不在 40–85A 内，这台车可能不适用闪骑放流，滑杆保持锁定，未发送任何东西。');
       log('检测当前电流：'+v+'A');
     }catch(err){
@@ -3077,7 +3105,7 @@ async function bfgWriteProfile(){
   const ok=await timedConfirm('写入 BFG Profile',
     `当前 0x${r.profile.toString(16).toUpperCase().padStart(2,'0')}（${Bfg.nominalVoltage(r.profile)}V / ${Bfg.expectedCore(r.profile)/1000}Ah）`+
     ` → 目标 0x${target.toString(16).toUpperCase().padStart(2,'0')}（${Bfg.nominalVoltage(target)}V / ${Bfg.expectedCore(target)/1000}Ah）。\n\n`+
-    '写错电压/容量档会让电量显示不准，并可能影响充电判断。写入只发一次，之后自动回读验证。'+
+    '写错电压/容量档会让电量显示不准，并可能影响充电判断。写入只发一次，之后自动回读验证；回读一致只代表当前生效，关空开/断电后车端可能恢复原档。'+
     (meterWarn?'\n\n计量模块版本 '+Bfg.formatVersion(r.bfgVer)+' 不是已验证版本（2.8.6 / 4.2.9）。':''),
     3,'我确认电压与容量档与实际电池一致');
   if(!ok) return;
@@ -3097,7 +3125,8 @@ async function bfgWriteProfile(){
       const cap=await client.readRegister(BFG_BOARD,0x1C,2,4500);
       log('BFG 写入后 capacity_core='+cap);
     }
-    setStatus('Profile 已写入并回读确认。正在重新读取参数…');
+    saveLastSetting(client.identity.serial,{bfgProfile:target});
+    setStatus('Profile 已写入并回读确认。关空开/断电后若恢复原档，重新读取会提示。正在重新读取参数…');
     renderBfg(await readBfgAll());
   },'写入 Profile 失败');
 }
@@ -3120,7 +3149,7 @@ async function bfgWriteDisVoltage(){
   const extraWarn=!Bfg.disObserved(currentRaw)||!Bfg.disObserved(targetRaw);
   const ok=await timedConfirm('写入仪表电压档位',
     `仪表配置 0x${currentRaw.toString(16).toUpperCase().padStart(2,'0')} → 0x${targetRaw.toString(16).toUpperCase().padStart(2,'0')}（${voltage}V）。\n\n`+
-    '这是实验性写入，断电后是否保持仍需实车验证。写入只发一次，之后自动回读。'+
+    '这是实验性写入，关空开/断电后可能恢复原配置。写入只发一次，之后自动回读。'+
     (extraWarn?'\n\n该仪表配置值不在已观测范围内，未经验证。':''),
     30,'我理解风险，确认写入仪表电压档位');
   if(!ok) return;
@@ -3138,7 +3167,8 @@ async function bfgWriteDisVoltage(){
     }
     if(after!==targetRaw)
       throw new Error('仪表配置连续回读仍与目标不一致，请重新连接读取当前配置');
-    setStatus('仪表电压配置已回读为目标值；断电保持仍需实车验证。正在重新读取参数…');
+    saveLastSetting(client.identity.serial,{dis92:targetRaw});
+    setStatus('仪表电压配置已回读为目标值；关空开/断电后若恢复，重新读取会提示。正在重新读取参数…');
     renderBfg(await readBfgAll());
   },'写入仪表电压档位失败');
 }
@@ -3156,6 +3186,7 @@ function initBfg(){
     renderBfg(await readBfgAll());
     setStatus('电量参数读取完成，本次没有写入。');
   },'读取电量参数失败');
+  initCurrent();
   $('btnBfgWriteProfile').onclick=bfgWriteProfile;
   $('btnBfgWriteDis').onclick=bfgWriteDisVoltage;
 }

@@ -28,7 +28,7 @@ globalThis.location = { search: '' };
 
 const cut = script.indexOf('(function init(){');
 eval(script.slice(0, cut) +
-  ';globalThis.__x={md5,bytesToHex,Lighting,PowerPeak,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS};');
+  ';globalThis.__x={md5,bytesToHex,Lighting,PowerPeak,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting};');
 const x = globalThis.__x;
 
 assert.equal(x.bytesToHex(x.md5(new TextEncoder().encode('abc'))),
@@ -95,6 +95,16 @@ for (const m of ['M5 100','M3 95C Max','Mz3 30','N3 90']) assert.ok(html.include
 assert.ok(html.includes('readRegister(DIS_BOARD,0xA6,2'), '电流检测读 DIS 0xA6');
 assert.ok(html.includes('writeRegister(DIS_BOARD,0xA6,new Uint8Array([a&0xFF,0])'), '电流发送写 DIS 0xA6 小端');
 assert.ok(!html.includes('电流协议未确认'), '无协议未确认残留');
+// 断电恢复：原版无保存帧，网页记住上次设置供一键重发；电流绑定不能是死代码
+assert.ok(html.includes('function initCurrent(){'), '电流初始化函数');
+assert.ok(html.includes('initCurrent();'), '电流初始化被调用');
+assert.ok(!/return new Promise[\s\S]{0,900}\$\('currentRange'\)\.oninput/.test(html), '电流绑定不在 timedConfirm return 之后');
+assert.ok(html.includes('id="btnCurrentRestore"'), '恢复上次电流按钮');
+assert.ok(html.includes('关空开/断电后'), '断电恢复提示');
+x.saveLastSetting('TESTSN12345678', { current: 85, bfgProfile: 0x50 });
+assert.equal(x.lastSetting('TESTSN12345678').current, 85, '记住上次电流');
+assert.equal(x.lastSetting('TESTSN12345678').bfgProfile, 0x50, '记住上次 Profile');
+assert.equal(x.lastSetting('OTHERSN0000000'), null, '按 SN 隔离上次设置');
 
 // 救砖固件列表只提供恢复原厂固件：DIS 15 + TFT 5，不列改装/主题/解速/临时兼容包；另保留自定义 .bin 入口
 const rescueDis = x.rescueCatalog('DIS'), rescueTft = x.rescueCatalog('TFT');
