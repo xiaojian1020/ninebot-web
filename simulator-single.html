@@ -766,13 +766,13 @@ function bootValidate(enc,name){
  // 扫描全部 LZPI 素材（严格头校验：尺寸/压缩长/raw=w×h×2或×4/不越界），逐个真解码；
  // 主壁纸=最大的RGB565素材且够大(w≥160,h≥60,面积≥16000)，不认固定偏移——原厂包最大RGB565仅236×47小素材，不冒充主壁纸
  const assets=[];
- for(let off=1024;off+48<plain.length;off++){
+ for(let off=1024;off+48<1024+payload;off++){ // 只扫载荷内，TEA填充区不算素材
    if(plain[off]!==0x4c||plain[off+1]!==0x5a||plain[off+2]!==0x50||plain[off+3]!==0x49)continue;
    const dim=dv.getUint32(off+8,true),w=dim&0xffff,h=(dim>>>16)&0xffff;
    const comp=dv.getUint32(off+28,true),rawLen=dv.getUint32(off+36,true);
-   if(w<8||w>480||h<8||h>320||comp<10||comp>200000||off+48+comp>plain.length)continue;
+   if(w<8||w>480||h<8||h>320||comp<10||comp>200000||off+48+comp>1024+payload)continue;
    if(rawLen!==w*h*2&&rawLen!==w*h*4)continue;
-   assets.push({off,w,h,comp,rawLen,rgb565:rawLen===w*h*2});
+   assets.push({off,w,h,comp,rawLen,rgb565:rawLen===w*h*2,fmt:dv.getUint32(off+4,true)});
  }
  const rgbAssets=assets.filter(a=>a.rgb565).sort((a,b)=>b.w*b.h-a.w*a.h);
  const wallHead=rgbAssets.find(a=>a.w>=160&&a.h>=60&&a.w*a.h>=16000)||null;
@@ -784,8 +784,17 @@ function bootValidate(enc,name){
    if(!a.decOk)decFail++;else if(a.m1>0||a.flr>0)m1flr++;
    if(wallHead&&a===wallHead){
      info.steps.push('主壁纸@'+a.off.toString(16)+' '+a.w+'×'+a.h+' 压缩'+a.comp+'B LZO M1='+a.m1+' FLR='+a.flr+' 解出'+(dec?dec.data.length:0)+'/'+a.rawLen+'B');
+     if(a.fmt!==524812){info.black=true;info.steps.push('主壁纸格式字 '+a.fmt.toString(16)+' 非 RGB565 原包 8020c → 仪表解码失败，壁纸区白底 No data');return info;}
      if(!a.decOk){info.black=true;info.steps.push('主壁纸解码长度不符 → 主界面加载卡死，黑屏+BLE消失');return info;}
      if(a.m1>0||a.flr>0){info.black=true;info.steps.push('主壁纸含真机解码器不支持的M1/FLR指令 → 黑屏+BLE消失（v10同类）');return info;}
+     const adComp=dv.getUint32(a.off+32,true)===wsAdler32(plain.subarray(a.off+48,a.off+48+a.comp));
+     const adRaw=dv.getUint32(a.off+40,true)===wsAdler32(dec.data);
+     const adHead=dv.getUint32(a.off+44,true)===wsAdler32(plain.subarray(a.off+12,a.off+44));
+     info.steps.push('主壁纸Adler三处 压缩数据'+(adComp?'通过':'不符')+'/像素'+(adRaw?'通过':'不符')+'/头'+(adHead?'通过':'不符'));
+     if(!adComp||!adRaw||!adHead){info.black=true;info.steps.push('主壁纸校验不符 → 仪表解码失败，壁纸区白底 No data');return info;}
+     let same=0;const first=dec.data[0]|(dec.data[1]<<8);
+     for(let k=0;k+1<dec.data.length;k+=2)if((dec.data[k]|(dec.data[k+1]<<8))===first)same++;
+     if(same>dec.data.length/2*0.995){info.black=true;info.steps.push('主壁纸几乎纯色/全白 → 壁纸区空白');return info;}
      info.wall={w:a.w,h:a.h,off:a.off,data:dec.data};
    }else if(rgbAssets[0]===a&&a.decOk){
      info.asset={w:a.w,h:a.h,off:a.off,data:dec.data}; // 最大RGB565素材真像素（原厂包画出，位置近似）

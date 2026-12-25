@@ -176,3 +176,9 @@ console.log('simulator.test.mjs 全部通过');
   assert.equal(scanInj(plain2, new DataView(plain2.buffer), plain2.length), null);
 }
 console.log('注入覆盖层提取测试通过');
+
+// 主壁纸校验补齐：Adler三处/纯色/载荷内扫描
+assert.ok(html.includes('主壁纸Adler三处'), '模拟器查主壁纸Adler三处');
+assert.ok(html.includes('主壁纸几乎纯色/全白'), '模拟器查纯色壁纸');
+assert.ok(html.includes('off+48<1024+payload'), '模拟器只扫载荷内素材');
+console.log('simulator wall validation assertions passed');

@@ -123,7 +123,7 @@ if(["transparent","asuka","silver","ice","purple"].indexOf(t)>=0)document.docume
   <div class="row"><label for="simAmp">电流A</label><input type="number" id="simAmp" aria-label="模拟电流A" step="0.1" value="0.0"></div>
   <div class="row"><label for="simBat">电量%</label><input type="number" id="simBat" aria-label="模拟电量%" step="1" value="47"></div>
   <div class="row"><label for="simRange">续航km</label><input type="number" id="simRange" aria-label="模拟续航km" step="0.1" value="63.2"></div>
-  <div class="row"><label for="simNos">NOS%</label><input type="number" id="simNos" aria-label="模拟NOS%" step="1" value="100"></div>
+  <div class="row"><label for="simNos">NOS%</label><input type="number" id="simNos" aria-label="模拟NOS%" step="1" min="0" max="100" value="100"></div>
 </div>
 
 <div class="panel">
@@ -218,7 +218,7 @@ function defaults(){
       {id:"wallpaper",name:"壁纸区", text:"NERV\nEVA-02 明日香\nPILOT 01",x:6,y:112,size:18,w:228,h:82,color:RED,show:wallpaper,bold:true,kind:"frame"},
       {id:"frameNos",name:"NOS框",text:"",x:4,y:198,size:12,w:232,h:42,color:RED,show:true,bold:false,kind:"frame"},
       {id:"nosLab",  name:"NOS标签", text:wallpaper?"NOS BOOST":"NOS READY",x:8,y:202,size:15,w:0,h:0,color:ORANGE,show:true,bold:true,kind:"text"},
-      {id:"nosPct",  name:"NOS百分比",text:"{nos}%",     x:196, y:202, size:15, w:0,   h:0,  color:GOLD,   show:true,  bold:true,  kind:"text"},
+      {id:"nosPct",  name:"NOS百分比",text:"{nos}%",     x:192, y:202, size:15, w:44,  h:0,  color:GOLD,   show:true,  bold:true,  kind:"text"},
       {id:"nosBar",  name:"NOS条",   text:"",            x:8,   y:224, size:12, w:224, h:10, color:PURPLE, show:true,  bold:false, kind:"bar"},
       {id:"voltBox", name:"左下电压(菜单电压)",text:"{volt}V",x:6,y:246,size:24,w:104,h:68,color:GOLD,show:true,bold:true,kind:"frame"},
       {id:"frameRange",name:"RANGE框",text:"",x:116,y:246,size:12,w:120,h:68,color:RED,show:true,bold:false,kind:"frame"},
