@@ -12,21 +12,16 @@
 
 'use strict';
 
-const CACHE_NAME = 'ninebot-web-v2';
+const CACHE_NAME = 'ninebot-web-v40';
 const CACHE_PREFIX = 'ninebot-web-';
 
 // 预缓存：两个页面 + manifest + 图标（相对路径，兼容 GitHub Pages 子路径部署）
+// 只预缓存打开必需的页面；图标/ui-editor 按需缓存，避免首次安装抢带宽拖慢打开
 const PRECACHE_URLS = [
   './',
   './index.html',
-  './ui-editor.html',
   './manifest.webmanifest',
-  './icon-512.png',
-  './apple-touch-icon.png',
   './favicon-32.png',
-  './favicon-16.png',
-  './favicon.ico',
-  './icon.svg',
 ];
 
 // 固件不缓存：.bin 结尾，或位于 firmware/ 目录下
@@ -67,6 +62,12 @@ self.addEventListener('fetch', (event) => {
   // 跨域请求不拦截、不缓存（固件若走外部 CDN 也在此放行）
   if (url.origin !== self.location.origin) return;
 
+  // 模拟器页纯网络：避免旧缓存让上传修复不生效
+  if (/\/simulator-single(\.html)?$/.test(url.pathname)) {
+    event.respondWith(fetch(request));
+    return;
+  }
+
   // 固件 .bin：纯网络，不读缓存、不写缓存
   if (isFirmware(url)) {
     event.respondWith(fetch(request));
@@ -95,13 +96,11 @@ self.addEventListener('fetch', (event) => {
     const cache = await cachePromise;
     const cached = await cache.match(request, { ignoreSearch: true });
 
-    // 页面导航网络优先：新版 index.html 立即生效，不再等下一次打开；
-    // 离线/超时时回退缓存。静态资源仍缓存优先。
+    // 页面导航：网络优先等新版（2026-12-25 固件页改版后旧缓存顶掉新版，
+    // 700ms 竞速先给缓存会让主人看到没变化），网络失败才回退缓存。
+    // 静态资源缓存优先 + 后台更新。
     if (request.mode === 'navigate') {
-      const fresh = await Promise.race([
-        networkPromise,
-        new Promise((r) => setTimeout(() => r(null), 3500)),
-      ]);
+      const fresh = await networkPromise;
       if (fresh) return fresh;
       if (cached) return cached;
     } else if (cached) return cached;
