@@ -1145,6 +1145,8 @@ console.log('health check assertions passed');
   assert.ok(html.includes('点此选择车辆'),'救砖点选文案');
   assert.ok(html.includes("ename==='SecurityError'"),'救砖 SecurityError 分支');
   assert.ok(html.includes('rescuePickedDevice=device'),'选到设备复用同一对象直连');
+  assert.ok(html.includes('不再重复弹选车'),'已选车后 SecurityError 不循环弹选车');
+  assert.ok(html.includes('先回首页连接认证'),'选车循环停止后给绕过指引');
   assert.ok(html.includes("el.id==='btnRescuePick') return rescueRunning"),'救砖点选按钮不被全局锁禁用');
 
   // 8 设备名按 id 存本机回退
