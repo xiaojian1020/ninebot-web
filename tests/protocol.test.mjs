@@ -62,7 +62,7 @@ globalThis.location = { search: '' };
 
 const cut = script.indexOf('(function init(){');
 eval(script.slice(0, cut) +
-  ';globalThis.__x={md5,bytesToHex,Lighting,PowerPeak,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v}};');
+  ';globalThis.__x={md5,bytesToHex,Lighting,PowerPeak,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,fwDecodeB64,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v}};');
 const x = globalThis.__x;
 
 assert.equal(x.bytesToHex(x.md5(new TextEncoder().encode('abc'))),
@@ -106,7 +106,15 @@ assert.equal(x.Bfg.resolveMode({
 const profiles = Object.keys(x.PROFILES);
 const items = profiles.flatMap(p => x.PROFILES[p].items);
 assert.equal(profiles.length, 15, '方案数量');
-assert.equal(items.length, 45, '固件数量'); // 含主题包/二级菜单三包
+assert.equal(items.length, 46, '固件数量'); // 含主题包/二级菜单三包/群友包
+const qunyou = x.PROFILES['MZMIX2024'].items.find(i => i.sub === '群友包 别乱刷');
+assert.ok(qunyou, '24 MZMIX 群友包条目');
+assert.equal(qunyou.kind, 'TFT', '群友包 TFT');
+assert.equal(qunyou.file, 'TFT_MZMIX24_v341_Unit02_SwapTFT_V5_PurpleNOS_13s_200ms_FramedMenu_blueEncrypt.bin', '群友包文件名');
+assert.equal(qunyou.sha, '55d6f0ac3e12c3b97f017f7b5ed4c547be3c944cf9defcb191c3137c3eff53e1', '群友包 SHA');
+assert.equal(qunyou.size, 1804592, '群友包大小');
+assert.equal(qunyou.b64, 1, '群友包 base64 资产');
+assert.deepEqual([...x.fwDecodeB64(new TextEncoder().encode('AAEC\nAw=='))], [0,1,2,3], 'base64 固件解码');
 for (const item of items) {
   assert.match(item.sha, /^[0-9a-f]{64}$/, 'SHA 格式 ' + item.file);
   assert.ok(item.size > 0, '大小 ' + item.file);
