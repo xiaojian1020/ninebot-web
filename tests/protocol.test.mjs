@@ -62,7 +62,7 @@ globalThis.location = { search: '' };
 
 const cut = script.indexOf('(function init(){');
 eval(script.slice(0, cut) +
-  ';globalThis.__x={md5,bytesToHex,Lighting,PowerPeak,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,fwDecodeB64,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v}};');
+  ';globalThis.__x={md5,bytesToHex,Lighting,StandbyLight,PowerPeak,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,fwDecodeB64,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v}};');
 const x = globalThis.__x;
 
 assert.equal(x.bytesToHex(x.md5(new TextEncoder().encode('abc'))),
@@ -81,6 +81,41 @@ assert.equal(x.bytesToHex(x.PowerPeak.setRequest(
 
 assert.equal(x.bytesToHex(x.DisplayCap.setRequest(true)),
   '5aa5033e0170f70201a5', '显示修复设置帧');
+
+// 待机灯 BL（F1）：扩展写 len11 42 4C R G B mode freq R2 G2 B2 A5
+// mode A0灭/A1常亮/A2呼吸/A3爆闪/A4双色交替/A5彩虹，freq=Hz 1-10；
+// 读 len6 42 4C 00 00 00 A5，回 len11 全参数
+const sb = { enabled: true, mode: 1, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 0x44, g2: 0x55, b2: 0x66 };
+assert.equal(x.bytesToHex(x.StandbyLight.setRequest(sb)),
+  '5aa50b3e0170f1424c112233a104445566a5', '待机灯写入帧（常亮 len11）');
+assert.equal(x.bytesToHex(x.StandbyLight.setRequest({ ...sb, mode: 2 })),
+  '5aa50b3e0170f1424c112233a204445566a5', '待机灯写入帧（呼吸）');
+assert.equal(x.bytesToHex(x.StandbyLight.setRequest({ ...sb, mode: 3, hz: 10 })),
+  '5aa50b3e0170f1424c112233a30a445566a5', '待机灯写入帧（爆闪 10Hz）');
+assert.equal(x.bytesToHex(x.StandbyLight.setRequest({ ...sb, mode: 4 })),
+  '5aa50b3e0170f1424c112233a404445566a5', '待机灯写入帧（双色交替）');
+assert.equal(x.bytesToHex(x.StandbyLight.setRequest({ ...sb, mode: 5 })),
+  '5aa50b3e0170f1424c112233a504445566a5', '待机灯写入帧（彩虹）');
+assert.equal(x.bytesToHex(x.StandbyLight.setRequest({ ...sb, enabled: false, mode: 4 })),
+  '5aa50b3e0170f1424c112233a004445566a5', '待机灯写入帧（关=灭，忽略模式）');
+assert.equal(x.bytesToHex(x.StandbyLight.readRequest()),
+  '5aa5063e0170f1424c000000a5', '待机灯读取帧');
+assert.deepEqual(x.StandbyLight.parseReply(new Uint8Array(
+  [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA4, 4, 0x44, 0x55, 0x66, 0xA5])),
+  { enabled: true, mode: 4, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 0x44, g2: 0x55, b2: 0x66 },
+  '待机灯回执解析（双色交替全参数）');
+assert.deepEqual(x.StandbyLight.parseReply(new Uint8Array(
+  [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA0, 4, 0x44, 0x55, 0x66, 0xA5])),
+  { enabled: false, mode: 0, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 0x44, g2: 0x55, b2: 0x66 },
+  '待机灯回执解析（灭）');
+assert.equal(x.StandbyLight.isReply(new Uint8Array(
+  [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA6, 4, 0x44, 0x55, 0x66, 0xA5])),
+  false, '待机灯回执拒绝 A6');
+assert.ok(html.includes('zoneStandby') && html.includes('待机灯（蓝牙连接未开机）')
+  && html.includes('standbyMode') && html.includes('双色交替') && html.includes('彩虹')
+  && html.includes('standbyColor2') && html.includes('standbyHz')
+  && html.includes('btnStandbyApply') && html.includes('btnStandbyRead')
+  && html.includes('保存模式+颜色+频率') && html.includes('重启回粉'), '待机灯入口/五模式/双色/频率/持久化文案');
 
 assert.equal(
   x.firmwareLabelBySha('7b1fe3e991e46bd17ae0f5bfd817efcaa00b94a4c895b58752c1e3742321e6f5', 'DIS'),
