@@ -78,6 +78,19 @@ assert.equal(x.bytesToHex(x.Lighting.setRequest(st)),
 assert.equal(x.bytesToHex(x.PowerPeak.setRequest(
   { enabled: true, threshold: 50, mode: 1, r: 255, g: 105, b: 180, r2: 0, g2: 215, b2: 255, hz: 4 })),
   '5aa50b3e0170f503013219ff69b400d7ffa5', '功率爆闪设置帧');
+// bit2 是迟滞锁存态，与瞬时过阈值不再相等，只做单向校验
+const peakReply = ({ enabled = 1, thr = 50, flags = 15, raw = 450, peak = 1000, percent = 45 } = {}) =>
+  new Uint8Array([0x5A, 0xA5, 21, 1, 0x3E, 0x71, 0xF5, 3, enabled, thr, 0x19,
+    255, 105, 180, 0, 215, 255, flags, raw & 255, (raw >> 8) & 255,
+    peak & 255, (peak >> 8) & 255, percent, 0, 0, 0, 0, 0xA5]);
+assert.equal(x.PowerPeak.isReply(peakReply()), true,
+  '迟滞保持带 thr50 raw450 peak1000 percent45 bit2=1 收');
+assert.equal(x.PowerPeak.isReply(peakReply({ thr: 100 })), true,
+  '迟滞 thr100 percent45 bit2=1 收');
+assert.equal(x.PowerPeak.isReply(peakReply({ flags: 11, raw: 600, percent: 60 })), true,
+  '瞬时 met=1 bit2=0 收');
+assert.equal(x.PowerPeak.isReply(peakReply({ enabled: 0 })), false,
+  'bit2=1 但禁用拒');
 
 // 灯条颜色校正：调色板 sRGB -> LED 线性占空比（固件无伽马），读回逆变换
 assert.deepEqual([0xff,0x69,0xb4].map(x.srgbToLed), [0xff,0x24,0x74], '粉色 ff69b4 线性化');
@@ -120,6 +133,8 @@ assert.equal(x.bytesToHex(x.StandbyLight.setRequest({ ...sb, enabled: false, mod
   '5aa50b3e0170f1424c112233a004445566a5', '待机灯写入帧（关=灭，忽略模式）');
 assert.equal(x.bytesToHex(x.StandbyLight.readRequest()),
   '5aa5063e0170f1424c000000a5', '待机灯读取帧');
+assert.equal(x.bytesToHex(x.StandbyLight.clearRequest()),
+  '5aa50b3e0170f1424c000000a602ffffffa5', '待机灯清除配置帧 A6 len11');
 assert.deepEqual(x.StandbyLight.parseReply(new Uint8Array(
   [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA4, 4, 0x44, 0x55, 0x66, 0xA5])),
   { enabled: true, mode: 4, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 0x44, g2: 0x55, b2: 0x66, legacy: false },
@@ -152,7 +167,13 @@ assert.ok(html.includes('zoneStandby') && html.includes('待机灯（蓝牙连�
   && html.includes('standbyMode') && html.includes('双色交替') && html.includes('彩虹')
   && html.includes('standbyColor2') && html.includes('standbyHz')
   && html.includes('btnStandbyApply') && html.includes('btnStandbyRead')
+  && html.includes('btnStandbyClear') && html.includes('清除待机配置')
+  && html.includes('不等于清除已保存配置') && html.includes('clearStandbyLight')
+  && html.includes('默认灭（不是粉色）') && html.includes('RGB565 量化')
+  && html.includes('待机亮度上限约 40%')
   && html.includes('重启回粉'), '待机灯入口/五模式/双色/频率/持久化文案');
+assert.ok(html.includes("makePoller('peak',()=>client.readPowerPeak(true)"),
+  '功率轮询读超时不断连');
 
 
 assert.ok(!html.includes('zoneRegen') && !html.includes('动能回收灯')
