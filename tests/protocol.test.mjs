@@ -110,6 +110,7 @@ assert.equal(items.length, 46, '固件数量'); // 含主题包/二级菜单三�
 const qunyou = x.PROFILES['MZMIX2024'].items.find(i => i.sub === '群友包 别乱刷');
 assert.ok(qunyou, '24 MZMIX 群友包条目');
 assert.equal(qunyou.kind, 'TFT', '群友包 TFT');
+assert.equal(qunyou.label, 'TFT · 群友包别乱刷', '群友包条目名');
 assert.equal(qunyou.file, 'TFT_MZMIX24_v341_Unit02_SwapTFT_V5_PurpleNOS_13s_200ms_FramedMenu_blueEncrypt.bin', '群友包文件名');
 assert.equal(qunyou.sha, '55d6f0ac3e12c3b97f017f7b5ed4c547be3c944cf9defcb191c3137c3eff53e1', '群友包 SHA');
 assert.equal(qunyou.size, 1804592, '群友包大小');
