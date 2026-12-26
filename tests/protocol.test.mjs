@@ -62,7 +62,7 @@ globalThis.location = { search: '' };
 
 const cut = script.indexOf('(function init(){');
 eval(script.slice(0, cut) +
-  ';globalThis.__x={md5,bytesToHex,Lighting,StandbyLight,RegenLight,PowerPeak,srgbToLed,ledToSrgb,encodeLedColors,decodeLedColors,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,fwDecodeB64,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v}};');
+  ';globalThis.__x={md5,bytesToHex,Lighting,StandbyLight,PowerPeak,srgbToLed,ledToSrgb,encodeLedColors,decodeLedColors,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,fwDecodeB64,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v}};');
 const x = globalThis.__x;
 
 assert.equal(x.bytesToHex(x.md5(new TextEncoder().encode('abc'))),
@@ -155,40 +155,9 @@ assert.ok(html.includes('zoneStandby') && html.includes('待机灯（蓝牙连�
   && html.includes('重启回粉'), '待机灯入口/五模式/双色/频率/持久化文案');
 
 
-// 动能回收灯 RG（F1）：扩展写 len11 52 47 R G B mode freq R2 G2 B2 A5
-// mode B0灭/B1常亮/B2呼吸/B3爆闪/B4双色交替/B5彩虹，freq=Hz 1-10；
-// 读 len6 52 47 00 00 00 A5，回 len11 全参数；持久化同待机灯落 LFX1
-assert.equal(x.bytesToHex(x.RegenLight.setRequest(sb)),
-  '5aa50b3e0170f15247112233b104445566a5', '动能回收灯写入帧（常亮 len11）');
-assert.equal(x.bytesToHex(x.RegenLight.setRequest({ ...sb, mode: 2 })),
-  '5aa50b3e0170f15247112233b204445566a5', '动能回收灯写入帧（呼吸）');
-assert.equal(x.bytesToHex(x.RegenLight.setRequest({ ...sb, mode: 3, hz: 10 })),
-  '5aa50b3e0170f15247112233b30a445566a5', '动能回收灯写入帧（爆闪 10Hz）');
-assert.equal(x.bytesToHex(x.RegenLight.setRequest({ ...sb, mode: 4 })),
-  '5aa50b3e0170f15247112233b404445566a5', '动能回收灯写入帧（双色交替）');
-assert.equal(x.bytesToHex(x.RegenLight.setRequest({ ...sb, mode: 5 })),
-  '5aa50b3e0170f15247112233b504445566a5', '动能回收灯写入帧（彩虹）');
-assert.equal(x.bytesToHex(x.RegenLight.setRequest({ ...sb, enabled: false, mode: 4 })),
-  '5aa50b3e0170f15247112233b004445566a5', '动能回收灯写入帧（关=灭，忽略模式）');
-assert.equal(x.bytesToHex(x.RegenLight.readRequest()),
-  '5aa5063e0170f15247000000a5', '动能回收灯读取帧');
-assert.deepEqual(x.RegenLight.parseReply(new Uint8Array(
-  [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x52, 0x47, 0x11, 0x22, 0x33, 0xB4, 4, 0x44, 0x55, 0x66, 0xA5])),
-  { enabled: true, mode: 4, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 0x44, g2: 0x55, b2: 0x66 },
-  '动能回收灯回执解析（双色交替全参数）');
-assert.equal(x.RegenLight.isReply(new Uint8Array(
-  [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x52, 0x47, 0x11, 0x22, 0x33, 0xB6, 4, 0x44, 0x55, 0x66, 0xA5])),
-  false, '动能回收灯回执拒绝 B6');
-assert.equal(x.RegenLight.isReply(new Uint8Array(
-  [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA4, 4, 0x44, 0x55, 0x66, 0xA5])),
-  false, '动能回收灯不认待机灯回执');
-assert.ok(x.RegenLight.sameState({ ...sb, mode: 4 },
-  { enabled: true, mode: 4, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 0x44, g2: 0x55, b2: 0x66 }),
-  '动能回收灯 sameState');
-assert.ok(html.includes('zoneRegen') && html.includes('动能回收灯')
-  && html.includes('regenMode') && html.includes('regenColor2') && html.includes('regenHz')
-  && html.includes('btnRegenApply') && html.includes('btnRegenRead')
-  && html.includes('重启不丢失'), '动能回收灯入口/五模式/双色/频率/持久化文案');
+assert.ok(!html.includes('zoneRegen') && !html.includes('动能回收灯')
+  && !html.includes('RegenLight') && !html.includes('btnRegenApply'),
+  '动能回收灯区已删除');
 
 assert.equal(
   x.firmwareLabelBySha('7b1fe3e991e46bd17ae0f5bfd817efcaa00b94a4c895b58752c1e3742321e6f5', 'DIS'),
