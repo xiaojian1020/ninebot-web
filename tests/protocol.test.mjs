@@ -822,8 +822,9 @@ console.log('quick wallpaper fix assertions passed');
 {
   assert.ok(!rawHtml.includes('otaFlow'),'deployed index obfuscated');
   const src=html; // 解密后脚本（勿读仓库外明文备份，CI 无此文件）
-  assert.ok(src.includes('otaFlow && canWithResp'),'OTA uses write-with-response flow control');
-  assert.ok(src.includes('if(otaFlow) await sleep(25)'),'OTA no-response fallback pacing 25ms');
+  assert.ok(src.includes('otaFlow && canWithoutResp'),'OTA hybrid no-response flow');
+  assert.ok(src.includes('this.otaWriteCount%16===0'),'OTA barrier write-with-response every 16');
+  assert.ok(src.includes('this.otaPaceMs=Math.min(20,this.otaPaceMs*1.5)'),'OTA pacing backoff on slow barrier');
   assert.ok(src.includes('刷写中断：蓝牙断开时进度'),'disconnect logs flash progress');
   assert.ok(src.includes('自动重连续刷（第 ${attempt+1}/2 次）'),'TFT auto reconnect resume max 2');
   assert.ok(src.includes("kind!=='TFT'||flashAbort||attempt>=2"),'DIS/MCU no auto resume');
