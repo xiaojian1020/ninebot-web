@@ -859,7 +859,7 @@ assert.ok(html.includes("WS_PV_THEMES.silver.wall=wsClassicWallUrl('silver')"), 
 assert.ok(!html.includes('未选图保留原壁纸'), '无保留原壁纸例外文案');
 assert.ok(html.includes('const src=wsPreviewWallSrc();'), '快换未选图用预览图同源');
 assert.ok(html.includes('wsCompressWall(img,w,h,22176-48)'), '快换完整压缩链');
-assert.ok(html.includes('[96,64,48,32,24,16,12,8]'), '压缩链调色板降至8色');
+assert.ok(html.includes('[128,96,64,48,32,24,16,12,8]'), '压缩链调色板降至8色');
 assert.ok(html.includes("0x0820:'inner'") && html.includes("0x1865:'inner'") && html.includes("0x0061:'inner'"), 'RGB菜单映射含赤刃/自定义模板');
 assert.ok(html.includes('银灰主题需蓄能喷射模式'), '银灰非蓄能明确报错');
 assert.ok(html.includes('B_if_nosGate_regardless_of_silver'), 'B补丁键名正确');
