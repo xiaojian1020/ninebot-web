@@ -12,7 +12,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'ninebot-web-v73';
+const CACHE_NAME = 'ninebot-web-v74';
 const CACHE_PREFIX = 'ninebot-web-';
 
 // 预缓存：两个页面 + manifest + 图标（相对路径，兼容 GitHub Pages 子路径部署）

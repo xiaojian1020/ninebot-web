@@ -170,7 +170,7 @@ assert.ok(html.includes('zoneStandby') && html.includes('待机灯（蓝牙连�
   && html.includes('btnStandbyClear') && html.includes('清除待机配置')
   && html.includes('不等于清除已保存配置') && html.includes('clearStandbyLight')
   && html.includes('默认灭（不是粉色）') && html.includes('RGB565 量化')
-  && html.includes('待机亮度上限约 40%')
+  && html.includes('待机全亮（无亮度上限') && !html.includes('102/255')
   && html.includes('重启回粉'), '待机灯入口/五模式/双色/频率/持久化文案');
 assert.ok(html.includes("makePoller('peak',()=>client.readPowerPeak(true)"),
   '功率轮询读超时不断连');
