@@ -62,7 +62,7 @@ globalThis.location = { search: '' };
 
 const cut = script.indexOf('(function init(){');
 eval(script.slice(0, cut) +
-  ';globalThis.__x={md5,bytesToHex,Lighting,StandbyLight,PowerPeak,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,fwDecodeB64,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v}};');
+  ';globalThis.__x={md5,bytesToHex,Lighting,StandbyLight,PowerPeak,srgbToLed,ledToSrgb,encodeLedColors,decodeLedColors,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,fwDecodeB64,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v}};');
 const x = globalThis.__x;
 
 assert.equal(x.bytesToHex(x.md5(new TextEncoder().encode('abc'))),
@@ -78,6 +78,26 @@ assert.equal(x.bytesToHex(x.Lighting.setRequest(st)),
 assert.equal(x.bytesToHex(x.PowerPeak.setRequest(
   { enabled: true, threshold: 50, mode: 1, r: 255, g: 105, b: 180, r2: 0, g2: 215, b2: 255, hz: 4 })),
   '5aa50b3e0170f503013219ff69b400d7ffa5', '功率爆闪设置帧');
+
+// 灯条颜色校正：调色板 sRGB -> LED 线性占空比（固件无伽马），读回逆变换
+assert.deepEqual([0xff,0x69,0xb4].map(x.srgbToLed), [0xff,0x24,0x74], '粉色 ff69b4 线性化');
+assert.deepEqual([0x87,0xce,0xfa].map(x.srgbToLed), [0x3e,0x9d,0xf4], '天蓝 87cefa 线性化');
+assert.equal(x.srgbToLed(0), 0, '黑不变');
+assert.equal(x.srgbToLed(255), 255, '满值不变');
+assert.equal(x.srgbToLed(128), 55, '中灰 128 线性化约 21% 占空比');
+for (let v = 0; v <= 255; v++) {
+  assert.ok(Math.abs(x.ledToSrgb(x.srgbToLed(v)) - v) <= 14, '颜色往返量化误差有界 ' + v);
+  if (v > 0) assert.ok(x.srgbToLed(v) >= x.srgbToLed(v - 1), '线性化单调 ' + v);
+}
+assert.deepEqual(
+  x.encodeLedColors({ r: 255, g: 105, b: 180, r2: 0, g2: 215, b2: 255 }),
+  { r: 255, g: 36, b: 116, r2: 0, g2: 173, b2: 255 }, '双色统一校正');
+assert.deepEqual(
+  x.decodeLedColors({ r: 255, g: 36, b: 116, r2: 0, g2: 173, b2: 255 }),
+  { r: 255, g: 105, b: 180, r2: 0, g2: 215, b2: 255 }, '读回逆变换还原调色板色');
+assert.ok(html.includes('encodeLedColors({zone') && html.includes('decodeLedColors(raw)')
+  && html.includes('encodeLedColors(') && html.includes('decodeLedColors(snap.settings)'),
+  'P档/行车/待机/功率爆闪发送校正与读回逆变换已接线');
 
 assert.equal(x.bytesToHex(x.DisplayCap.setRequest(true)),
   '5aa5033e0170f70201a5', '显示修复设置帧');
