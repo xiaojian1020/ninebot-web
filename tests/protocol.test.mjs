@@ -112,7 +112,7 @@ assert.ok(qunyou, '24 MZMIX 群友包条目');
 assert.equal(qunyou.kind, 'TFT', '群友包 TFT');
 assert.equal(qunyou.label, 'TFT · 群友包别乱刷', '群友包条目名');
 assert.equal(qunyou.file, 'TFT_MZMIX24_v341_Unit02_SwapTFT_V5_PurpleNOS_13s_200ms_FramedMenu_blueEncrypt.bin', '群友包文件名');
-assert.equal(qunyou.sha, '55d6f0ac3e12c3b97f017f7b5ed4c547be3c944cf9defcb191c3137c3eff53e1', '群友包 SHA');
+assert.equal(qunyou.sha, '92eec4f023f5dc05cd74f124e0126c65ce4650dc249df814a49657b459fe3199', '群友包 SHA');
 assert.equal(qunyou.size, 1804592, '群友包大小');
 assert.equal(qunyou.b64, 1, '群友包 base64 资产');
 assert.deepEqual([...x.fwDecodeB64(new TextEncoder().encode('AAEC\nAw=='))], [0,1,2,3], 'base64 固件解码');
