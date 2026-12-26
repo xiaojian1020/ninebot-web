@@ -122,20 +122,37 @@ assert.equal(x.bytesToHex(x.StandbyLight.readRequest()),
   '5aa5063e0170f1424c000000a5', '待机灯读取帧');
 assert.deepEqual(x.StandbyLight.parseReply(new Uint8Array(
   [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA4, 4, 0x44, 0x55, 0x66, 0xA5])),
-  { enabled: true, mode: 4, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 0x44, g2: 0x55, b2: 0x66 },
+  { enabled: true, mode: 4, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 0x44, g2: 0x55, b2: 0x66, legacy: false },
   '待机灯回执解析（双色交替全参数）');
 assert.deepEqual(x.StandbyLight.parseReply(new Uint8Array(
   [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA0, 4, 0x44, 0x55, 0x66, 0xA5])),
-  { enabled: false, mode: 0, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 0x44, g2: 0x55, b2: 0x66 },
+  { enabled: false, mode: 0, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 0x44, g2: 0x55, b2: 0x66, legacy: false },
   '待机灯回执解析（灭）');
 assert.equal(x.StandbyLight.isReply(new Uint8Array(
   [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA6, 4, 0x44, 0x55, 0x66, 0xA5])),
   false, '待机灯回执拒绝 A6');
+// 旧 BL 固件兼容：len7 写/回，只常亮/灭+主色
+assert.equal(x.bytesToHex(x.StandbyLight.setLegacyRequest(sb)),
+  '5aa5073e0170f1424c112233a1a5', '待机灯旧固件写入帧 len7');
+assert.equal(x.bytesToHex(x.StandbyLight.setLegacyRequest({ ...sb, enabled: false })),
+  '5aa5073e0170f1424c112233a0a5', '待机灯旧固件写入帧 len7 灭');
+assert.deepEqual(x.StandbyLight.parseReply(new Uint8Array(
+  [0x5A, 0xA5, 7, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA1, 0xA5])),
+  { enabled: true, mode: 1, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 255, g2: 255, b2: 255, legacy: true },
+  '待机灯旧固件回执解析 len7');
+assert.ok(x.StandbyLight.sameState({ ...sb, mode: 4 },
+  { enabled: true, mode: 1, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 255, g2: 255, b2: 255, legacy: true }),
+  '旧固件降级只比常亮+主色');
+assert.ok(html.includes('setLegacyRequest') && html.includes('旧待机灯固件只支持常亮/灭+主色')
+  && html.includes('落盘无回执，重启后读取仍一致才算保存成功')
+  && html.includes('encodeLedColors(Lighting.defaultState(zone))')
+  && html.includes('const z=decodeLedColors(raw)'),
+  '旧固件降级/落盘回执文案/恢复默认伽马/体检逆变换已接线');
 assert.ok(html.includes('zoneStandby') && html.includes('待机灯（蓝牙连接未开机）')
   && html.includes('standbyMode') && html.includes('双色交替') && html.includes('彩虹')
   && html.includes('standbyColor2') && html.includes('standbyHz')
   && html.includes('btnStandbyApply') && html.includes('btnStandbyRead')
-  && html.includes('保存模式+颜色+频率') && html.includes('重启回粉'), '待机灯入口/五模式/双色/频率/持久化文案');
+  && html.includes('重启回粉'), '待机灯入口/五模式/双色/频率/持久化文案');
 
 assert.equal(
   x.firmwareLabelBySha('7b1fe3e991e46bd17ae0f5bfd817efcaa00b94a4c895b58752c1e3742321e6f5', 'DIS'),
