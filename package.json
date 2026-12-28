@@ -1,0 +1,19 @@
+{
+  "name": "ninebot-web",
+  "version": "2.9.5",
+  "private": true,
+  "type": "module",
+  "description": "Ninebot 仪表控制器浏览器端 BLE 调试工具",
+  "scripts": {
+    "dev": "echo \"[dev] 明文模块开发模式尚未完全接入，请先阅读 DEVELOPMENT.md\" && exit 1",
+    "build": "node build/pack.mjs",
+    "build:encrypt": "node build/encrypt.mjs",
+    "test": "node tests/protocol.test.mjs",
+    "test:protocol": "node tests/protocol.test.mjs",
+    "lint:structure": "node build/check-structure.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {}
+}
