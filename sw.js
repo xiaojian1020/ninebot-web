@@ -1,179 +1,277 @@
-// 九号调试 — Service Worker 离线缓存
+// 九号调试 — Service Worker（简化版 v116）
 //
-// 策略：页面导航网络优先（新版立即生效，离线回退缓存）；静态资源缓存优先 + 后台更新
-//   - 命中缓存立即返回，同时后台拉新版写入缓存，下次打开生效。
-//   - 未命中走网络，成功后写入缓存再返回。
-//   - 离线且未命中时，页面导航回退到缓存的 index.html。
-// 固件包 .bin/.b64 体积大，一律只走网络、绝不进缓存；小资产缓存优先。
+// 目标：更新可预测、离线可打开、分支可读。
 //
-// 注意：本文件只是 Service Worker 本身，页面里还需要注册代码才会生效，例如：
-//   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
-// 改动预缓存清单或策略后，把 CACHE_NAME 的版本号 +1，旧缓存会在 activate 时清掉。
+// 相对 v115 的主要变化：
+// 1. 预缓存只保留 ./index.html（去掉 ./，避免双键半新半旧）
+// 2. fetch 分支收敛为：firmware / simulator / navigate / enc / static
+// 3. 导航仍网络优先；超时回退缓存；迟到新版继续 postMessage
+// 4. 迟到更新消息附带 cacheVersion，页面可做更稳的提示
+// 5. 逻辑拆成小函数，减少嵌套三元
+//
+// 页面侧仍需：
+//   navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+//   监听 message：type === 'ninebot-sw-late-update'
+// 改策略或预缓存清单时，务必把 CACHE_NAME 版本号 +1。
 
 'use strict';
 
-const CACHE_NAME = 'ninebot-web-v115';
+const CACHE_NAME = 'ninebot-web-v116';
 const CACHE_PREFIX = 'ninebot-web-';
+const NAV_TIMEOUT_MS = 3000;
+const ENC_TIMEOUT_MS = 3000;
+const NAV_TOTAL_TIMEOUT_MS = 10000;
 
-// 预缓存：两个页面 + manifest + 图标（相对路径，兼容 GitHub Pages 子路径部署）
-// 只预缓存打开必需的页面；图标/ui-editor 按需缓存，避免首次安装抢带宽拖慢打开
+// 只预缓存打开页面必需资源；大固件绝不预缓存
 const PRECACHE_URLS = [
-  './',
   './index.html',
   './manifest.webmanifest',
   './favicon-32.png',
 ];
 
-// 固件包不缓存：.bin/.b64 结尾。firmware/ 下的小资产（.enc 补丁表/overlay、
-// 主题预览图）走缓存优先+后台更新，工坊重复生成不再重复下载
 function isFirmware(url) {
   const path = url.pathname.toLowerCase();
   return path.endsWith('.bin') || path.endsWith('.b64');
 }
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) =>
-      // 逐个缓存：图标等非关键文件失败不拖垮安装；但 index 预缓存失败
-      // 绝不 skipWaiting（新 SW 接管后无页面缓存、旧缓存又被清=离线白屏），
-      // 安装失败让旧 SW 继续服务，下次打开重试。
-      // no-cache：预缓存绕过 HTTP 缓存校验，避免新版 SW 把旧页面装进新缓存
-      Promise.allSettled(PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: 'no-cache' }))))
-        .then((results) => {
-          const indexOk = results.some((r, i) =>
-            (PRECACHE_URLS[i] === './index.html' || PRECACHE_URLS[i] === './') && r.status === 'fulfilled');
-          if (!indexOk) throw new Error('index precache failed, keep old SW');
-          return self.skipWaiting();
-        })
-    )
+function isSimulator(url) {
+  return /\/simulator-single(\.html)?$/.test(url.pathname);
+}
+
+function isEncAsset(url) {
+  return /\.enc$/i.test(url.pathname);
+}
+
+function isStaticAsset(url) {
+  return /\.(png|jpg|jpeg|webp|svg|ico|js|css|webmanifest|html)$/i.test(url.pathname);
+}
+
+async function precache() {
+  const cache = await caches.open(CACHE_NAME);
+  const results = await Promise.allSettled(
+    PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: 'no-cache' })))
   );
+  const indexOk = results.some(
+    (r, i) => PRECACHE_URLS[i] === './index.html' && r.status === 'fulfilled'
+  );
+  if (!indexOk) {
+    // 没有可用 index 时不 skipWaiting，避免新 SW 接管后离线白屏
+    throw new Error('index precache failed, keep old SW');
+  }
+  await self.skipWaiting();
+}
+
+async function activate() {
+  const cache = await caches.open(CACHE_NAME);
+  const hasIndex = await cache.match('./index.html', { ignoreSearch: true });
+  if (hasIndex) {
+    const keys = await caches.keys();
+    await Promise.all(
+      keys
+        .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
+        .map((key) => caches.delete(key))
+    );
+  }
+  await self.clients.claim();
+}
+
+async function putOk(cache, request, response, bustCache) {
+  if (!response || !response.ok || response.type !== 'basic') return;
+  try {
+    const putKey = bustCache
+      ? new URL(request.url).origin + new URL(request.url).pathname
+      : request;
+    await cache.put(putKey, response.clone());
+  } catch (_) {
+    /* put 失败不拖垮响应 */
+  }
+}
+
+function fetchFresh(request, bustCache) {
+  try {
+    return fetch(request, { cache: bustCache ? 'no-store' : 'no-cache' });
+  } catch (_) {
+    return fetch(request);
+  }
+}
+
+function withTimeout(promise, ms) {
+  return new Promise((resolve) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (!done) resolve({ timedOut: true, value: null });
+    }, ms);
+    promise.then(
+      (value) => {
+        done = true;
+        clearTimeout(timer);
+        resolve({ timedOut: false, value });
+      },
+      () => {
+        done = true;
+        clearTimeout(timer);
+        resolve({ timedOut: false, value: null });
+      }
+    );
+  });
+}
+
+async function notifyLateUpdate(cached, networkPromise) {
+  try {
+    const late = await networkPromise;
+    if (!late || !late.ok) return;
+
+    const cEtag = cached && cached.headers.get('etag');
+    const cMod = cached && cached.headers.get('last-modified');
+    const fEtag = late.headers.get('etag');
+    const fMod = late.headers.get('last-modified');
+
+    let changed = true;
+    if (cEtag && fEtag) changed = cEtag !== fEtag;
+    else if (cMod && fMod) changed = cMod !== fMod;
+
+    if (!changed) return;
+
+    const clients = await self.clients.matchAll({
+      type: 'window',
+      includeUncontrolled: true,
+    });
+    for (const client of clients) {
+      try {
+        client.postMessage({
+          type: 'ninebot-sw-late-update',
+          cacheVersion: CACHE_NAME,
+        });
+      } catch (_) {}
+    }
+  } catch (_) {}
+}
+
+async function handleNavigate(event, request, cache, bustCache) {
+  const networkPromise = fetchFresh(request, bustCache).then(async (response) => {
+    await putOk(cache, request, response, bustCache);
+    return response;
+  }).catch(() => null);
+
+  // 保持更新任务存活
+  event.waitUntil(networkPromise);
+
+  const cached = bustCache
+    ? null
+    : await cache.match(request, { ignoreSearch: true }) ||
+      await cache.match('./index.html', { ignoreSearch: true });
+
+  const first = await withTimeout(networkPromise, NAV_TIMEOUT_MS);
+  if (first.value && first.value.ok) return first.value;
+
+  if (cached) {
+    // 慢网先出旧页；若后台拉到新版则通知页面
+    if (first.timedOut) {
+      event.waitUntil(notifyLateUpdate(cached, networkPromise));
+    }
+    return cached;
+  }
+
+  // 无缓存：再等一会儿，避免直接挂死
+  const second = await withTimeout(networkPromise, NAV_TOTAL_TIMEOUT_MS - NAV_TIMEOUT_MS);
+  if (second.value) return second.value;
+
+  return new Response('网络超时且无缓存，请检查网络后重试', {
+    status: 504,
+    statusText: 'Gateway Timeout',
+  });
+}
+
+async function handleEnc(event, request, cache, bustCache) {
+  const networkPromise = fetchFresh(request, bustCache).then(async (response) => {
+    await putOk(cache, request, response, bustCache);
+    return response;
+  }).catch(() => null);
+
+  event.waitUntil(networkPromise);
+
+  const cached = bustCache ? null : await cache.match(request);
+  const first = await withTimeout(networkPromise, ENC_TIMEOUT_MS);
+  if (first.value && first.value.ok) return first.value;
+  if (cached) return cached;
+  if (first.value) return first.value;
+  return new Response('离线且无缓存', { status: 504, statusText: 'Offline' });
+}
+
+async function handleStatic(event, request, cache, bustCache) {
+  const cached = bustCache ? null : await cache.match(request);
+
+  const networkPromise = fetchFresh(request, bustCache).then(async (response) => {
+    await putOk(cache, request, response, bustCache);
+    return response;
+  }).catch(() => null);
+
+  // 后台更新
+  event.waitUntil(networkPromise);
+
+  if (cached) return cached;
+
+  const response = await networkPromise;
+  if (response) return response;
+  return new Response('离线且无缓存', { status: 504, statusText: 'Offline' });
+}
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(precache());
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    // 新缓存里没有 index 时保留旧缓存兜底，不清
-    caches.open(CACHE_NAME).then((c) => c.match('./index.html', { ignoreSearch: true }))
-      .then((hasIndex) => {
-        if (!hasIndex) return null;
-        return caches.keys().then((keys) => Promise.all(
-          keys
-            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
-            .map((key) => caches.delete(key))
-        ));
-      })
-      .then(() => self.clients.claim())
-  );
+  event.waitUntil(activate());
 });
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-
-  // 只处理 GET；其余（POST 等）直接走网络
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-
-  // 跨域请求不拦截、不缓存（固件若走外部 CDN 也在此放行）
   if (url.origin !== self.location.origin) return;
 
-  // 模拟器页纯网络：避免旧缓存让上传修复不生效
-  if (/\/simulator-single(\.html)?$/.test(url.pathname)) {
+  // 模拟器：始终走网络，避免旧缓存掩盖修复
+  if (isSimulator(url)) {
     event.respondWith(fetch(request));
     return;
   }
 
-  // 固件 .bin：纯网络，不读缓存、不写缓存
+  // 大固件：不读不写缓存
   if (isFirmware(url)) {
     event.respondWith(fetch(request));
     return;
   }
 
-  // 带 Range 头的请求（断点续传等）不进缓存，避免缓存到不完整响应
+  // Range 请求不进缓存，避免缓存到不完整响应
   if (request.headers.has('range')) return;
 
-  const cachePromise = caches.open(CACHE_NAME);
-
-  // 后台更新：拉新版写入缓存；失败静默（离线时用旧缓存即可）。
-  // waitUntil 同步调用，保证浏览器不会在响应返回后立刻杀掉更新任务。
+  const bustCache = url.searchParams.has('r');
   const isNavigate = request.mode === 'navigate';
-  // 导航请求强制校验 HTTP 缓存（no-cache），避免浏览器 HTTP 缓存把旧页面喂给 SW 当新版
-  const bustCache = url.searchParams.has('r'); // ?r= 重试必须直通网络，不能命中坏缓存
-  const fetchFresh = () => {
-    try { return fetch(request, { cache: bustCache ? 'no-store' : 'no-cache' }); }
-    catch (e) { return fetch(request); }
-  };
-  const revalidate = isNavigate || /\.(enc|png|jpg|jpeg|webp|svg|ico|html|js|css|webmanifest)$/i.test(url.pathname);
-  const networkPromise = (!revalidate && !isNavigate && !bustCache)
-    ? caches.open(CACHE_NAME).then(c=>c.match(request)).then(hit=>hit||fetch(request).then(async response=>{ if(response&&response.ok&&response.type==='basic'){ const cache=await cachePromise; try{ await cache.put(request,response.clone()); }catch(e){} } return response; })).catch(()=>null)
-    : fetchFresh()
-    .then(async (response) => {
-      if (response && response.ok && response.type === 'basic') {
-        const cache = await cachePromise;
-        // ?r= 拉到的新资产覆盖原键，下次精确匹配命中新版
-        const putKey = bustCache ? url.origin + url.pathname : request;
-        try { await cache.put(putKey, response.clone()); } catch (e) { /* put 失败不拖垮响应 */ }
-      }
-      return response;
-    })
-    .catch(() => null);
-  event.waitUntil(networkPromise);
 
   event.respondWith((async () => {
-    const cache = await cachePromise;
-    // ignoreSearch 只用于导航；资产精确匹配，?r= 不命中旧缓存
-    const cached = bustCache ? null : await cache.match(request, { ignoreSearch: isNavigate });
+    const cache = await caches.open(CACHE_NAME);
 
-    // 页面导航：网络优先等新版（2026-12-25 固件页改版后旧缓存顶掉新版，
-    // 700ms 竞速先给缓存会让主人看到没变化），网络失败才回退缓存。
-    // 静态资源缓存优先 + 后台更新。
     if (isNavigate) {
-      let timedOut = false;
-      const fresh = await Promise.race([networkPromise, new Promise(r=>setTimeout(()=>{ timedOut = true; r(null); },2500))]);
-      if (fresh && fresh.ok) return fresh;
-      if (cached) {
-        // 先给旧缓存（超时）或网络回非 ok：都回退缓存，不把错误页给用户。
-        // 超时后迟到的新版已写入缓存时通知页面，由页面按守卫决定刷新或只提示
-        if (!fresh && timedOut) {
-          const cEtag = cached.headers.get('etag');
-          const cMod = cached.headers.get('last-modified');
-          const notify = networkPromise.then(async (late) => {
-            if (!late || !late.ok) return;
-            const fEtag = late.headers.get('etag');
-            const fMod = late.headers.get('last-modified');
-            let changed;
-            if (cEtag && fEtag) changed = cEtag !== fEtag;
-            else if (cMod && fMod) changed = cMod !== fMod;
-            else changed = true;
-            if (!changed) return;
-            const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-            cs.forEach(c => { try { c.postMessage({ type: 'ninebot-sw-late-update' }); } catch (e) {} });
-          }).catch(() => {});
-          try { event.waitUntil(notify); } catch (e) {}
-        }
-        return cached;
-      }
-      if (fresh) return fresh; // 无缓存时非 ok 也原样返回，显示真实错误
-      // 无缓存+慢网不能无限挂：总超时 10 秒后回退缓存 index 或 504
-      const late = await Promise.race([networkPromise,
-        new Promise(r => setTimeout(() => r(null), 7500))]);
-      if (late) return late;
-      const fallback = await cache.match('./index.html', { ignoreSearch: true });
-      if (fallback) return fallback;
-      return new Response('网络超时且无缓存，请检查网络后重试', { status: 504, statusText: 'Gateway Timeout' });
-    } else if (/\.enc$/i.test(url.pathname) && cached) {
-      // 工坊资产网络优先：旧补丁表/overlay 不能顶住新版；慢网 3 秒回退缓存
-      const fresh = await Promise.race([networkPromise,
-        new Promise(r => setTimeout(() => r(null), 3000))]);
-      return (fresh && fresh.ok) ? fresh : cached;
-    } else if (cached) return cached;
-
-    // 未命中：等网络；离线时导航回退 index.html，其余返回 504
-    const response = await networkPromise;
-    if (response) return response;
-    if (request.mode === 'navigate') {
-      const fallback = await cache.match('./index.html', { ignoreSearch: true });
-      if (fallback) return fallback;
+      return handleNavigate(event, request, cache, bustCache);
     }
-    return new Response('离线且无缓存', { status: 504, statusText: 'Offline' });
+    if (isEncAsset(url)) {
+      return handleEnc(event, request, cache, bustCache);
+    }
+    // 其余同源静态资源：缓存优先 + 后台更新
+    if (isStaticAsset(url) || url.pathname.endsWith('/')) {
+      return handleStatic(event, request, cache, bustCache);
+    }
+
+    // 未分类请求：网络优先，失败再试缓存
+    try {
+      const fresh = await fetchFresh(request, bustCache);
+      await putOk(cache, request, fresh, bustCache);
+      return fresh;
+    } catch (_) {
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      return new Response('离线且无缓存', { status: 504, statusText: 'Offline' });
+    }
   })());
 });
