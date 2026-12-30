@@ -62,7 +62,7 @@ globalThis.location = { search: '' };
 
 const cut = script.indexOf('(function init(){');
 eval(script.slice(0, cut) +
-  ';globalThis.__x={md5,bytesToHex,Lighting,PowerPeak,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v}};');
+  ';globalThis.__x={md5,bytesToHex,Lighting,StandbyLight,PowerPeak,srgbToLed,ledToSrgb,encodeLedColors,decodeLedColors,encodeStandbyColors,quantize565Led,expand565Channel,standbyBreathBrightness,standbyRainbowLed,standbyPreviewRgb,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,forgetKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,fwDecodeB64,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsApplyVoltDefault,wsVerifyFinalPackage,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v},runFlash,progressUi,acquireWakeLock,getFlashLock:()=>flashLockKind,setFlashLock:v=>{flashLockKind=v},getOta:()=>otaInProgress,loadResume,saveResume,clearResume,dismissResume,modalConfirm,getGenerateBusy:()=>generateBusy,setGenerateBusy:v=>{generateBusy=v},getRescueStarting:()=>rescueStarting,mz3SerialOk,mz3NitroReadFrame,mz3NitroIsU16,mz3NitroIsGear,mz3NitroGearReg,mz3LightConfigVals,mz3LightGenerateFromBase,MZ3_LIGHT_BASE,MZ3_SPEED_PATCH,wsTeaDecrypt,wsCrc32,currentMaxA};');
 const x = globalThis.__x;
 
 assert.equal(x.bytesToHex(x.md5(new TextEncoder().encode('abc'))),
@@ -76,11 +76,282 @@ assert.equal(x.bytesToHex(x.Lighting.setRequest(st)),
   '5aa5103e0170f10419ff69b400d7ff18ffffff000000a5', '灯效设置帧');
 
 assert.equal(x.bytesToHex(x.PowerPeak.setRequest(
-  { enabled: true, threshold: 50, mode: 1, r: 255, g: 105, b: 180, r2: 0, g2: 215, b2: 255, hz: 4 })),
-  '5aa50b3e0170f503013219ff69b400d7ffa5', '功率爆闪设置帧');
+  { enabled: true, threshold: 1000, mode: 1, r: 255, g: 105, b: 180, r2: 0, g2: 215, b2: 255, hz: 4 })),
+  '5aa50b3e0170f504011419ff69b400d7ffa5', '功率爆闪设置帧（版本4，固定功率1000编码字节20）');
+assert.equal(x.PowerPeak.VERSION, 4, '功率爆闪协议版本4');
+assert.equal(x.PowerPeak.defaults().threshold, 1000, '功率爆闪默认触发功率1000');
+{ // 固定功率编码：threshold/50 取整到50步进并钳 code 2..100
+  const codeOf = t => x.PowerPeak.setRequest({ enabled: true, threshold: t, mode: 1, r: 1, g: 2, b: 3, r2: 0, g2: 0, b2: 0, hz: 4 })[9];
+  assert.equal(codeOf(100), 2, '触发功率100编码2');
+  assert.equal(codeOf(1024), 20, '触发功率1024取整编码20');
+  assert.equal(codeOf(1025), 21, '触发功率1025取整编码21');
+  assert.equal(codeOf(5000), 100, '触发功率5000编码100');
+  assert.equal(codeOf(0), 2, '触发功率过小钳到100');
+  assert.equal(codeOf(99999), 100, '触发功率过大钳到5000');
+}
+// bit2 是迟滞锁存态，与瞬时过阈值不再相等，只做单向校验
+const peakReply = ({ enabled = 1, thr = 20, flags = 15, raw = 450, peak = 1000, percent = 45, ver = 4 } = {}) =>
+  new Uint8Array([0x5A, 0xA5, 21, 1, 0x3E, 0x71, 0xF5, ver, enabled, thr, 0x19,
+    255, 105, 180, 0, 215, 255, flags, raw & 255, (raw >> 8) & 255,
+    peak & 255, (peak >> 8) & 255, percent, 0, 0, 0, 0, 0xA5]);
+assert.equal(x.PowerPeak.isReply(peakReply()), true,
+  '迟滞保持带 code20(触发1000) raw450 peak1000 percent45 bit2=1 收');
+assert.equal(x.PowerPeak.parseReply(peakReply()).settings.threshold, 1000,
+  '回执阈值字节20解码固定功率1000');
+assert.equal(x.PowerPeak.isReply(peakReply({ ver: 3 })), false, '旧协议版本3拒');
+assert.equal(x.PowerPeak.isReply(peakReply({ thr: 1 })), false, '阈值字节code<2拒');
+assert.equal(x.PowerPeak.isReply(peakReply({ thr: 101 })), false, '阈值字节code>100拒');
+assert.equal(x.PowerPeak.isReply(peakReply({ thr: 100 })), true,
+  '迟滞 code100(触发5000) percent45 bit2=1 收');
+assert.equal(x.PowerPeak.isReply(peakReply({ flags: 11, raw: 600, percent: 60 })), true,
+  '瞬时 met=1 bit2=0 收');
+assert.equal(x.PowerPeak.isReply(peakReply({ enabled: 0 })), false,
+  'bit2=1 但禁用拒');
+// 功率爆闪链路修复：第二色仅双色交替(3)显示、读取入口、应用/清除超时不断连+回读探测、
+// sameSettings 只比模式相关字段、this 显式引用防裸传
+assert.ok(html.includes('btnReadLighting') && html.includes('读取灯效（P档/行车/待机/功率/25显示）') && !html.includes('btnPeakRead')
+  && html.includes('peakColor2Wrap') && html.includes("syncPeakColor2")
+  && html.includes("+$('peakMode').value===3"), '功率爆闪读取入口+第二色仅双色交替显示');
+assert.ok(html.includes('PowerPeak.isReply, 2000, false')
+  && html.includes('功率爆闪应用未确认'),
+  '功率爆闪应用超时不断连+回读探测');
+// 清除峰值换恢复默认（2026-12-28）：按钮/入口换名且真写 defaults，旧清除路径零残留
+assert.ok(html.includes('id="btnPeakDefault">恢复默认</button>')
+  && html.includes('resetPowerPeak(){ return this.setPowerPeak(encodeLedColors(PowerPeak.defaults())); }')
+  && html.includes("actionLabel:'恢复功率爆闪默认'")
+  && !html.includes('btnPeakClear') && !html.includes('清除峰值')
+  && !html.includes('clearPowerPeak') && !html.includes('clearPeakRequest'),
+  '功率爆闪恢复默认真写defaults，清除峰值已删');
+assert.deepEqual(x.PowerPeak.defaults(),
+  { enabled: false, threshold: 1000, mode: 1, r: 255, g: 105, b: 180, r2: 0, g2: 215, b2: 255, hz: 4 },
+  '功率爆闪默认关/1000/爆闪/粉青/4Hz');
+assert.ok(html.includes('灯效回帧未通过校验已忽略'), '灯效回帧校验失败留痕');
+// 功率爆闪固定功率：readout 显示 raw · 触发 >T · 峰值（峰值不参与触发）、
+// 滑杆100..5000步进50默认1000、未落盘提示所有状态分支都显示、
+// 应用/读取点击时快照表单+编辑代次防覆盖新修改
+assert.ok(html.includes("' · 触发 >'+s.threshold")
+  && html.includes("' · 峰值 '+((snap.flags&2)?snap.peak:'尚未学到正值')")
+  && !html.includes('实时功率超过触发功率后，行车灯按下方规则爆闪')
+  && html.includes('<label>触发功率</label>')
+  && html.includes('id="peakThreshold" min="100" max="5000" step="50" value="1000"')
+  && html.includes('id="peakThresholdVal">1000</span>')
+  && !html.includes('阈值是峰值 raw 的百分比，不是瓦数')
+  && html.includes("+(snap.persistFailed?' · 未落盘':'')")
+  && !html.includes("'暂无有效数值'+(snap.persistFailed"),
+  '功率爆闪固定触发显示+未落盘全分支提示');
+assert.ok(html.includes('peakEditGen++')
+  && html.includes('const genAtClick=peakEditGen;')
+  && html.includes('const editedDuring=peakEditGen!==genAtClick;')
+  && html.includes('if(!editedDuring) peakDirty=false;')
+  && html.includes('renderPeak(snap,null,!editedDuring);')
+  && html.includes('encodeLedColors(form)'),
+  '功率爆闪应用/读取快照表单与编辑代次，期间改表单不覆盖不清 dirty');
+{
+  const base={enabled:true,threshold:1000,mode:1,r:1,g:2,b:3,r2:9,g2:9,b2:9,hz:4};
+  assert.equal(x.PowerPeak.sameSettings(base,{...base,r2:0,g2:0,b2:0}),true,'爆闪不比第二色');
+  assert.equal(x.PowerPeak.isReply(peakReply({flags:31})),true,'opt10 bit4未落盘收');
+  assert.equal(x.PowerPeak.parseReply(peakReply({flags:31})).persistFailed,true,'bit4解析未落盘');
+  assert.equal(x.PowerPeak.isReply(peakReply({flags:16,raw:0,peak:0,percent:0})),true,'未取样+未落盘收');
+  assert.equal(x.PowerPeak.sameSettings({...base,mode:3},{...base,mode:3,r2:0}),false,'双色比第二色');
+  assert.equal(x.PowerPeak.sameSettings({...base,mode:0},{...base,mode:0,hz:9}),true,'常亮不比频率');
+  assert.equal(x.PowerPeak.sameSettings({...base,mode:4},{...base,mode:4,r:0,r2:0}),true,'彩虹不比双色');
+  const bare=x.PowerPeak.setRequest;
+  assert.equal(x.bytesToHex(bare(base)),x.bytesToHex(x.PowerPeak.setRequest(base)),'setRequest 裸传不丢 VERSION');
+}
+
+// 灯条颜色校正：调色板 sRGB -> LED 线性占空比（固件无伽马），读回逆变换
+assert.deepEqual([0xff,0x69,0xb4].map(x.srgbToLed), [0xff,0x24,0x74], '粉色 ff69b4 线性化');
+assert.deepEqual([0x87,0xce,0xfa].map(x.srgbToLed), [0x3e,0x9d,0xf4], '天蓝 87cefa 线性化');
+assert.equal(x.srgbToLed(0), 0, '黑不变');
+for (let v = 1; v <= 6; v++) assert.equal(x.srgbToLed(v), 1, '极暗 sRGB 保底 LED1 不消失 ' + v);
+assert.equal(x.srgbToLed(255), 255, '满值不变');
+assert.equal(x.srgbToLed(128), 55, '中灰 128 线性化约 21% 占空比');
+for (let v = 0; v <= 255; v++) {
+  assert.ok(Math.abs(x.ledToSrgb(x.srgbToLed(v)) - v) <= 14, '颜色往返量化误差有界 ' + v);
+  if (v > 0) assert.ok(x.srgbToLed(v) >= x.srgbToLed(v - 1), '线性化单调 ' + v);
+}
+assert.deepEqual(
+  x.encodeLedColors({ r: 255, g: 105, b: 180, r2: 0, g2: 215, b2: 255 }),
+  { r: 255, g: 36, b: 116, r2: 0, g2: 173, b2: 255 }, '双色统一校正');
+assert.deepEqual(
+  x.decodeLedColors({ r: 255, g: 36, b: 116, r2: 0, g2: 173, b2: 255 }),
+  { r: 255, g: 105, b: 180, r2: 0, g2: 215, b2: 255 }, '读回逆变换还原调色板色');
+assert.ok(html.includes('encodeLedColors(form)') && html.includes('decodeLedColors(raw)')
+  && html.includes('encodeLedColors(') && html.includes('decodeLedColors(snap.settings)'),
+  'P档/行车/待机/功率爆闪发送校正与读回逆变换已接线');
 
 assert.equal(x.bytesToHex(x.DisplayCap.setRequest(true)),
   '5aa5033e0170f70201a5', '显示修复设置帧');
+
+// 待机灯 BL（F1）：扩展写 len11 42 4C R G B mode freq R2 G2 B2 A5
+// mode A0灭/A1常亮/A2呼吸/A3爆闪/A4双色交替/A5彩虹，freq=Hz 1-10；
+// 读 len6 42 4C 00 00 00 A5，回 len11 全参数
+const sb = { enabled: true, mode: 1, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 0x44, g2: 0x55, b2: 0x66 };
+assert.equal(x.bytesToHex(x.StandbyLight.setRequest(sb)),
+  '5aa50b3e0170f1424c112233a104445566a5', '待机灯写入帧（常亮 len11）');
+assert.equal(x.bytesToHex(x.StandbyLight.setRequest({ ...sb, mode: 2 })),
+  '5aa50b3e0170f1424c112233a204445566a5', '待机灯写入帧（呼吸）');
+assert.equal(x.bytesToHex(x.StandbyLight.setRequest({ ...sb, mode: 3, hz: 10 })),
+  '5aa50b3e0170f1424c112233a30a445566a5', '待机灯写入帧（爆闪 10Hz）');
+assert.equal(x.bytesToHex(x.StandbyLight.setRequest({ ...sb, mode: 4 })),
+  '5aa50b3e0170f1424c112233a404445566a5', '待机灯写入帧（双色交替）');
+assert.equal(x.bytesToHex(x.StandbyLight.setRequest({ ...sb, mode: 5 })),
+  '5aa50b3e0170f1424c112233a504445566a5', '待机灯写入帧（彩虹）');
+assert.equal(x.bytesToHex(x.StandbyLight.setRequest({ ...sb, enabled: false, mode: 4 })),
+  '5aa50b3e0170f1424c112233a004445566a5', '待机灯写入帧（关=灭，忽略模式）');
+assert.equal(x.bytesToHex(x.StandbyLight.readRequest()),
+  '5aa5063e0170f1424c000000a5', '待机灯读取帧');
+assert.equal(x.bytesToHex(x.StandbyLight.clearRequest()),
+  '5aa50b3e0170f1424c000000a602ffffffa5', '待机灯清除配置帧 A6 len11');
+assert.deepEqual(x.StandbyLight.parseReply(new Uint8Array(
+  [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA4, 4, 0x44, 0x55, 0x66, 0xA5])),
+  { enabled: true, mode: 4, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 0x44, g2: 0x55, b2: 0x66, legacy: false, persist: 'unknown', persistRaw: { modeFlag: false, freqFlag: false, extra: null } },
+  '待机灯回执解析（双色交替全参数）');
+assert.deepEqual(x.StandbyLight.parseReply(new Uint8Array(
+  [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA0, 4, 0x44, 0x55, 0x66, 0xA5])),
+  { enabled: false, mode: 0, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 0x44, g2: 0x55, b2: 0x66, legacy: false, persist: 'unknown', persistRaw: { modeFlag: false, freqFlag: false, extra: null } },
+  '待机灯回执解析（灭）');
+assert.equal(x.StandbyLight.isReply(new Uint8Array(
+  [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA6, 4, 0x44, 0x55, 0x66, 0xA5])),
+  false, '待机灯回执拒绝 A6');
+// 回归（2026-12-27 实车）：exchange 把 isReply 裸传给 dispatchFrame 作
+// req.predicate(plain) 调用，this 变成 req；isReply 内用 this.isLegacyReply
+// 必抛 TypeError，真回帧被扔、读/应用 2 秒超时。裸传调用必须成立。
+{
+  const req = { predicate: x.StandbyLight.isReply };
+  assert.equal(req.predicate(new Uint8Array(
+    [0x5A, 0xA5, 11, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA1, 4, 0x44, 0x55, 0x66, 0xA5])),
+    true, '待机灯 isReply 裸传 predicate 调用不丢 this');
+  assert.equal(req.predicate(new Uint8Array(
+    [0x5A, 0xA5, 7, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA1, 0xA5])),
+    true, '待机灯旧固件 isReply 裸传 predicate 调用不丢 this');
+  assert.ok(html.includes('响应匹配判断异常（按不匹配处理）')
+    && html.includes('处理通知帧失败（已跳过该帧）'),
+    'dispatch predicate/单帧异常不吞真回帧');
+}
+// 旧 BL 固件兼容：len7 写/回，只常亮/灭+主色
+assert.equal(x.bytesToHex(x.StandbyLight.setLegacyRequest(sb)),
+  '5aa5073e0170f1424c112233a1a5', '待机灯旧固件写入帧 len7');
+assert.equal(x.bytesToHex(x.StandbyLight.setLegacyRequest({ ...sb, enabled: false })),
+  '5aa5073e0170f1424c112233a0a5', '待机灯旧固件写入帧 len7 灭');
+assert.deepEqual(x.StandbyLight.parseReply(new Uint8Array(
+  [0x5A, 0xA5, 7, 0x01, 0x3E, 0x71, 0xF1, 0x42, 0x4C, 0x11, 0x22, 0x33, 0xA1, 0xA5])),
+  { enabled: true, mode: 1, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 255, g2: 255, b2: 255, legacy: true, persist: 'unknown', persistRaw: null },
+  '待机灯旧固件回执解析 len7');
+assert.ok(x.StandbyLight.sameState({ ...sb, mode: 4 },
+  { enabled: true, mode: 1, hz: 4, r: 0x11, g: 0x22, b: 0x33, r2: 255, g2: 255, b2: 255, legacy: true, persist: 'unknown', persistRaw: null }),
+  '旧固件降级只比常亮+主色');
+assert.ok(html.includes('setLegacyRequest') && html.includes('旧待机灯固件只支持常亮/灭+主色')
+  && html.includes('落盘无回执，重启后读取仍一致才算保存成功')
+  && html.includes('encodeLedColors(Lighting.defaultState(zone))')
+  && html.includes('const z=decodeLedColors(raw)'),
+  '旧固件降级/落盘回执文案/恢复默认伽马/体检逆变换已接线');
+assert.ok(html.includes('zoneStandby') && html.includes('待机灯（蓝牙连接未开机）')
+  && html.includes('standbyMode') && html.includes('双色交替') && html.includes('彩虹')
+  && html.includes('standbyColor2') && html.includes('standbyHz')
+  && html.includes('btnStandbyApply') && !html.includes('btnStandbyRead') && !html.includes('btnCapRead')
+  && html.includes('btnStandbyClear') && html.includes('清除待机配置')
+  && html.includes('clearStandbyLight')
+  && !html.includes('清除待机配置：降级原厂固件前先清除')
+  && !html.includes('蓝牙已连接、车辆未开机时灯条的模式与颜色')
+  && !html.includes('102/255'), '待机灯入口/五模式/双色/频率，说明整段已删');
+assert.ok(!html.includes('makePoller') && !html.includes('btnPeakPoll') && !html.includes('btnDiagPoll'), '实时读取轮询已删除');
+assert.ok(html.includes('上次读取 raw / 触发 / 峰值') && !html.includes('实时 raw / 触发 / 峰值'), '功率爆闪读数是上次读取快照，不冒充实时');
+// opt6 轮询并发：双轮询全局互斥排队、toggle 在途关开补排、
+// BFG 电流与实车双闪路径暂停轮询防吞发送
+assert.ok(!html.includes('pollInFlight') && !html.includes('suspendAllPollers'), '轮询基础设施已删干净');
+// opt4 残余 1：panelAction 期间暂停功率轮询，防帧间隙抢锁误报失败
+assert.ok(html.includes('id="peakPreview"') && html.includes('功率爆闪网页模拟预览'), '功率爆闪网页预览');
+// opt4 残余 3：第二色发送前 565 感知量化+暗色保底，重启恢复值=发送值
+assert.equal(x.quantize565Led(0, 5), 0, '565 量化黑不变');
+assert.equal(x.quantize565Led(1, 5), 8, '565 暗色保底 R/B 非零不消失');
+assert.equal(x.quantize565Led(1, 6), 4, '565 暗色保底 G 非零不消失');
+assert.equal(x.quantize565Led(x.srgbToLed(16), 5), 8, 'sRGB16 伽马后不再重启消失');
+for (let v = 0; v <= 255; v++) {
+  for (const bits of [5, 6]) {
+    const q = x.quantize565Led(v, bits);
+    const restored = x.expand565Channel(bits === 5 ? q >> 3 : q >> 2, bits);
+    assert.equal(restored, q, '565 量化值重启恢复不变 ' + v + '/' + bits);
+    const roundPacked = bits === 5 ? (q * 31 + 128) >> 8 : (q * 63 + 128) >> 8;
+    assert.equal(x.expand565Channel(roundPacked, bits), q,
+      'opt5 565 舍入打包恢复量化值 ' + v + '/' + bits);
+    assert.equal(x.quantize565Led(q, bits), q, '565 量化幂等 ' + v + '/' + bits);
+    if (v > 0) assert.ok(q > 0, '565 非零保底 ' + v + '/' + bits);
+  }
+  const e1 = x.encodeStandbyColors({ r: 0, g: 0, b: 0, r2: v, g2: v, b2: v });
+  const d = x.decodeLedColors(e1);
+  const e2 = x.encodeStandbyColors({ r: 0, g: 0, b: 0, r2: d.r2, g2: d.g2, b2: d.b2 });
+  assert.deepEqual([e2.r2, e2.g2, e2.b2], [e1.r2, e1.g2, e1.b2],
+    '第二色读回逆变换后再应用稳定 ' + v);
+}
+assert.ok(html.includes('encodeStandbyColors('),
+  '待机应用走第二色量化编码');
+// opt4 残余 4：预览呼吸下限/周期、彩虹转速、全局亮度与固件对齐
+assert.equal(x.standbyBreathBrightness(0, 2), 0, '呼吸下限 0 全灭');
+assert.equal(x.standbyBreathBrightness(1024, 2), 255, '呼吸峰值全亮');
+assert.equal(x.standbyBreathBrightness(2048, 2), 0, '呼吸周期 4096/2=2048ms');
+assert.equal(x.standbyBreathBrightness(1024, 4), 0, '呼吸周期 4096/4=1024ms');
+assert.deepEqual(x.standbyRainbowLed(0, 2), [255, 0, 0], '彩虹起点红');
+assert.deepEqual(x.standbyRainbowLed(1024, 2), [0, 255, 255], '彩虹半圈青');
+assert.deepEqual(x.standbyRainbowLed(2048, 2), [255, 0, 0], '彩虹周期 4096/2=2048ms');
+assert.deepEqual(x.standbyPreviewRgb(
+  { enabled: true, mode: 1, hz: 4, r: 255, g: 105, b: 180, r2: 0, g2: 215, b2: 255 }, 0),
+  [255, 105, 180], '预览常亮全亮原色');
+assert.deepEqual(x.standbyPreviewRgb(
+  { enabled: true, mode: 1, hz: 4, r: 255, g: 255, b: 255, r2: 0, g2: 0, b2: 0 }, 0, 50),
+  [188, 188, 188], '预览全局亮度 50% 过缩放尾');
+assert.ok(html.includes('standbyPreviewRgb('),
+  '待机预览接固件时序');
+// opt4 残余 2：旧持久化固件 A6 清除重试+回读探测+明示
+assert.ok(html.includes('疑似旧持久化固件不支持清除帧 A6')
+  && html.includes('先刷 opt7') && !html.includes('opt6') && !html.includes('先刷 opt4') && !html.includes('先刷 opt5') && html.includes('切勿直接降级'),
+  '旧持久化固件清除不完全明示');
+// opt5 落盘回执定版：freq|0x80=未落盘（如 0x85=freq5），掩 bit7 取
+// freq、置位报 failed 明确提示未保存，不判整帧无效；未置位含旧固件
+// 无回执仍 unknown 不冒充已保存。a0 关灯 opt5 起落 legacy 解冻结。
+{
+  const mk = (mode, hz, extra) => extra === undefined
+    ? new Uint8Array([0x5A, 0xA5, 11, 1, 0x3E, 0x71, 0xF1, 0x42, 0x4C,
+      0x11, 0x22, 0x33, mode, hz, 0x44, 0x55, 0x66, 0xA5])
+    : new Uint8Array([0x5A, 0xA5, 12, 1, 0x3E, 0x71, 0xF1, 0x42, 0x4C,
+      0x11, 0x22, 0x33, mode, hz, 0x44, 0x55, 0x66, extra, 0xA5]);
+  const failed = x.StandbyLight.parseReply(mk(0xA4, 0x85));
+  assert.equal(failed.hz, 5, 'opt5 0x85 掩 bit7 取 freq5');
+  assert.equal(failed.mode, 4, 'opt5 未落盘 mode 不变');
+  assert.deepEqual([failed.r, failed.g, failed.b, failed.r2, failed.g2, failed.b2],
+    [0x11, 0x22, 0x33, 0x44, 0x55, 0x66], 'opt5 未落盘颜色不变');
+  assert.equal(failed.persist, 'failed', 'opt5 freq|0x80 报未落盘');
+  assert.equal(x.StandbyLight.isReply(mk(0xA4, 0x85)), true, 'opt5 未落盘不判整帧无效');
+  assert.equal(x.StandbyLight.parseReply(mk(0xA0, 0x82)).persist, 'failed',
+    'opt5 清除回帧 0x82 报未落盘');
+  for (const [f, raw] of [
+    [mk(0xB4, 4), { modeFlag: true, freqFlag: false, extra: null }],
+    [mk(0xA4, 4, 1), { modeFlag: false, freqFlag: false, extra: 1 }],
+  ]) {
+    const parsed = x.StandbyLight.parseReply(f);
+    assert.equal(parsed.mode, 4, '预留位置掩码解析模式');
+    assert.equal(parsed.hz, 4, '预留位置掩码解析频率');
+    assert.equal(parsed.persist, 'unknown', '未置位不冒充已保存');
+    assert.deepEqual(parsed.persistRaw, raw, '预留位置原始标志记录');
+  }
+  assert.equal(x.StandbyLight.isReply(mk(0xB6, 4)), false, '仍拒 B6');
+  assert.equal(x.StandbyLight.isReply(mk(0xA4, 0x80)), false, '仍拒频率 0（0x80）');
+  assert.equal(x.StandbyLight.isReply(mk(0xA4, 0x8B)), false, '仍拒频率 11（0x8B）');
+  assert.ok(html.includes("actual.persist==='failed'")
+    && html.includes('固件回执未落盘（已重试仍未保存）')
+    && html.includes('保存记录损坏')
+    && html.includes('opt7 固件关灯同时清除已保存配置解冻结')
+    && html.includes('旧格式 a0（关灯带色）记录未清除，也会这样报、不是假报')
+    && html.includes('须发 a0 关灯应用或 a6 清除待机配置落 legacy')
+    && html.includes('再读取确认无 freq|0x80（不再报未落盘）后才能降级原厂')
+    && !html.includes('旧记录假报'),
+    'opt7 未落盘/坏记录/旧格式a0未清除区分提示/a0 解冻结文案已接线');
+}
+
+
+assert.ok(!html.includes('zoneRegen') && !html.includes('动能回收灯')
+  && !html.includes('RegenLight') && !html.includes('btnRegenApply'),
+  '动能回收灯区已删除');
 
 assert.equal(
   x.firmwareLabelBySha('7b1fe3e991e46bd17ae0f5bfd817efcaa00b94a4c895b58752c1e3742321e6f5', 'DIS'),
@@ -106,7 +377,28 @@ assert.equal(x.Bfg.resolveMode({
 const profiles = Object.keys(x.PROFILES);
 const items = profiles.flatMap(p => x.PROFILES[p].items);
 assert.equal(profiles.length, 15, '方案数量');
-assert.equal(items.length, 45, '固件数量'); // 含主题包/二级菜单三包
+assert.equal(items.length, 45, '固件数量'); // 含主题包/二级菜单三包；修复巅值0.4kw上限与群友包已下线
+assert.ok(!items.some(i => i.label === 'DIS · 修复巅值0.4kw上限' || i.sub === '修复巅值0.4kw上限版本' || i.sha === 'd7befe070d3cfcacbcff3d42495fd66624d4e48f94a3383d67e2bd79d901ee9d'), '修复巅值0.4kw上限条目已下线');
+// 明日香主题包固件已按主人要求改成原群友包的包，条目名/备注不变；群友包条目已下线
+const asuka = x.PROFILES['MZMIX2024'].items.find(i => i.label === 'TFT · 明日香主题包');
+assert.ok(asuka, '24 MZMIX 明日香主题包条目');
+assert.equal(asuka.sub, 'Unit02 主题 · NOS 充能条', '明日香主题包备注');
+assert.equal(asuka.file, 'TFT_MZMIX24_v341_Unit02_SwapTFT_V5_PurpleNOS_13s_200ms_FramedMenu_blueEncrypt.bin', '明日香主题包文件名（原群友包）');
+assert.equal(asuka.sha, '92eec4f023f5dc05cd74f124e0126c65ce4650dc249df814a49657b459fe3199', '明日香主题包 SHA（原群友包）');
+assert.equal(asuka.size, 1804592, '明日香主题包大小（原群友包）');
+assert.equal(asuka.b64, 1, '明日香主题包 base64 资产（原群友包）');
+assert.ok(!items.some(i => i.label === 'TFT · 群友包别乱刷' || i.sub === '群友包 别乱刷'), '群友包条目已下线');
+// DIS v14 菜单配套已按主人要求换 opt13 包并改名 v15
+const v15 = x.PROFILES['MZMIX2024'].items.find(i => i.label === 'DIS · v15 TFT R4 菜单配套');
+assert.ok(v15, '24 MZMIX v15 TFT R4 菜单配套条目');
+assert.equal(v15.kind, 'DIS', 'v15 菜单配套 DIS');
+assert.equal(v15.file, 'DIS_v14_noclamp400_plus_standby_BL_persist_opt13_candidate_blueEncrypt.bin', 'v15 菜单配套文件名（opt13）');
+assert.equal(v15.sha, 'a51d790fcaf01b557b6f36a24fd72efae1a95ed873d4e48e72b33107842bfcb9', 'v15 菜单配套 SHA（opt13）');
+assert.equal(v15.size, 392968, 'v15 菜单配套大小');
+assert.equal(v15.b64, 1, 'v15 菜单配套 base64 资产');
+assert.ok(!items.some(i => i.label === 'DIS · v14 TFT R4 菜单配套' || i.sha === '77c36de59ecd2dcea6e660bf70fddbd4611982922536879fa5ba96feeff4fd5c'), '旧 v14 菜单配套条目已替换');
+assert.ok(x.PROFILES['MZMIX2024'].note.includes('DIS v15 TFT R4'), '方案 note 同步 v15');
+assert.deepEqual([...x.fwDecodeB64(new TextEncoder().encode('AAEC\nAw=='))], [0,1,2,3], 'base64 固件解码');
 for (const item of items) {
   assert.match(item.sha, /^[0-9a-f]{64}$/, 'SHA 格式 ' + item.file);
   assert.ok(item.size > 0, '大小 ' + item.file);
@@ -125,7 +417,8 @@ assert.ok(html.includes('id="currentCard"'), '电流调节卡片');
 assert.ok(html.includes("'page-bfg':['bfgCard','currentCard']"), '电流调节在电量校准页 BFG 卡片之后');
 assert.ok(!html.includes("'page-firmware':['fwCard','lightingCard','mz3Card','currentCard'"), '电流调节不在固件页');
 assert.ok(html.includes('min="40" max="85"'), '电流 40-85A');
-for (const m of ['M5 100','M3 95C Max','Mz3 30','N3 90']) assert.ok(html.includes(m), '适用车型 '+m);
+for (const m of ['M5 100','M3 95C Max','Mz3 30']) assert.ok(html.includes(m), '适用车型 '+m);
+assert.ok(html.includes('SN 以 N 开头的车辆（含 N3）只读不写'), '电流 N-SN 禁写文案一致');
 assert.ok(html.includes('readRegister(DIS_BOARD,0xA6,2'), '电流检测读 DIS 0xA6');
 assert.ok(html.includes('writeRegister(DIS_BOARD,0xA6,new Uint8Array([a&0xFF,0])'), '电流发送写 DIS 0xA6 小端');
 assert.ok(!html.includes('电流协议未确认'), '无协议未确认残留');
@@ -169,7 +462,7 @@ assert.ok(html.includes('id="rescueFile"') && html.includes('id="rescueFileRow"'
 assert.ok(html.includes("customOpt.value='__custom__'"), '救砖下拉有自定义选项');
 assert.ok(html.includes('slot.fw={data,name:file.name,sha,label,custom:true}'), '自定义 .bin 载入当前槽位');
 assert.ok(html.includes("if(slot.customPending||(slot.fw&&slot.fw.custom)) sel.value='__custom__';"), '切换类型不覆盖自定义槽位');
-assert.ok(html.includes("kind==='TFT'&&REMOVED_TFT_SHA256.has(sha)"), '救砖自定义拦截禁用固件');
+assert.ok(html.includes("if(REMOVED_TFT_SHA256.has(sha))"), '救砖自定义拦截禁用固件（不分槽位）');
 assert.ok(html.includes('DIS 15 条 / TFT 5 条'), '救砖原厂条数文案');
 assert.ok(html.includes('id="wsHazard">实车双闪</button>'), '工坊实车双闪按钮');
 assert.ok(html.includes('setLightingSettings({parking:amber(0),running:amber(1)})'), '双闪两区琥珀爆闪');
@@ -212,9 +505,9 @@ assert.ok(!html.includes('end&~4096'), '无错误尾部掩码残留');
   assert.equal(x.wsNosHeaderCrcOf(plain,1024,plain.length-1024),(c^0xffffffff)>>>0,'氮气补丁头部CRC=标准采样CRC');
 }
 // 预览切换性能：预加载解码 + 节点缓存 + 菜单/SVG 不重复重建
-assert.ok(html.includes('function wsPreloadPreviewImages()') && html.includes('requestIdleCallback(wsPreloadPreviewImages'), '主题预览图空闲预加载');
+assert.ok(html.includes('function wsPreloadPreviewImages()') && html.includes('requestIdleCallback(prefetch'), '主题预览图空闲预加载');
 assert.ok(html.includes('const wsThemeBtns=') && html.includes('wsThemeBtns.forEach'), '主题按钮节点缓存');
-assert.ok(html.includes('if(wsPv.menuFramed!==framed)'), '菜单预览只在形态变化时重建');
+assert.ok(html.includes('if(wsPv.menuKey!==menuKey)'), '菜单预览只在形态变化时重建');
 assert.ok(html.includes('if(L.dataset.key!==lineKey)'), '预览边框线只在配色变化时重建');
 assert.ok(html.includes('id="wsPvWallImg" alt="" draggable="false" decoding="async"'), '预览图异步解码');
 assert.ok(html.includes('wsPv.wallToken') && html.includes('pre.onload=swap'), '新图解码好再换上不闪空');
@@ -237,7 +530,7 @@ assert.ok(x.mcuFirmwareIssue('a.nb', 100000), 'MCU 拦截 .nb');
 assert.ok(x.mcuFirmwareIssue('a.bin', 100), 'MCU 拦截过小');
 assert.ok(x.mcuFirmwareIssue('a.bin', 9*1024*1024), 'MCU 拦截超过 8MB');
 assert.equal(x.mcuFirmwareIssue('a.bin', 100000), null, 'MCU 正常文件放行');
-assert.ok(html.includes('v2.9.4') && html.includes('versionCode>86'), 'v2.9.4 版本');
+assert.ok(html.includes('v2.9.5') && html.includes('versionCode>86'), 'v2.9.5 版本');
 assert.ok(html.includes('3fe2124b494fe8e9a001c9b6fc512995f04c1e97057f73c4704e0db46cd1bed0'), 'MZMIX2024 新 TFT sha');
 assert.ok(html.includes('f2zLightingCard') && html.includes('F2Z_110MAX_DIS_2401_lighting_base.bin'), 'F2z110Max 灯效生成');
 assert.ok(html.includes("'page-firmware':['fwCard','lightingCard','f2zLightingCard','mz3Card','customFwCard']"), 'F2z 灯效卡片在固件页清单内（漏登记会留在页面外不显示）');
@@ -248,7 +541,7 @@ assert.ok(html.includes("'N9DF':'F90 / F90M / Fz110'"), 'N9DF 车型名在识别
 assert.ok(html.includes('灯效底包由春知寒整理提供'), '春知寒署名（网页）');
 assert.ok(html.includes('isF2zLightingPackage(sel)') && html.includes('请先切换到 F2z 110 Max 方案'), '自定义槽拦灯效包查方案');
 assert.ok(html.includes('data-ws-view="menu"') && html.includes('二级菜单预览'), '工坊二级菜单预览切换');
-assert.ok(html.includes('id="wsMenuPv"') && html.includes('功率限制') && html.includes('动能回收') && html.includes('装饰条'), '二级菜单预览固件菜单项');
+assert.ok(html.includes('id="wsMenuPv"') && html.includes('车辆数据') && html.includes('音乐') && html.includes('设置') && !html.includes('功率限制'), '二级菜单预览 NbMenu 五项');
 assert.ok(html.includes('.ws-stage{position:sticky'), '工坊预览舞台吸顶，往下滑仍可见');
 assert.ok(html.indexOf('id="wsStage"')<html.indexOf('ws-theme-tabs ws-theme-grid'), '预览在主题网格上方，进工坊先见预览');
 
@@ -276,7 +569,7 @@ assert.ok(html.includes('wsNewWallCanvas') && html.includes('wsApplyNewTheme(pla
   plain.set(new TextEncoder().encode('ASUKA'), x.WS_LABEL_OFF+8);
   const before = plain.slice();
   const applied = x.wsApplyNewTheme(plain, 'glacier');
-  assert.equal(applied.desc, 24, '描述符24条');
+  assert.equal(applied.desc, 23, '描述符实际写入23条（1条白色保留不写）');
   assert.ok(applied.menu >= 30, '菜单表配色替换数');
   assert.equal(dv.getUint16(x.WS_DESC_OFF+6,true), x.ws565(x.WS_NEW_THEMES.glacier.panel), '面板色写入');
   assert.equal(dv.getUint16(x.WS_DESC_OFF+16+6,true), x.ws565(x.WS_NEW_THEMES.glacier.frame), '内框色写入');
@@ -320,6 +613,7 @@ for (const source of [
   '本网页基于开源项目 EVWD1337/NinebotDebug（作者：EVWD1337）',
   'sunce66666666/Ninebot-BFG-Calibration（作者：极光枫叶good）',
   'Anmoeny/NinebotLab（作者：Anmoeny）二次开发；电流调节来自闪骑 APK（作者：乐干面）',
+  'MZ3 30 功能来自 nailongtangwang-67/NinebotControllerDebug（作者：nailongtangwang-67）',
 ]) {
   assert.equal(html.split(source).length - 1, 2, '免责声明来处两处齐全：' + source);
 }
@@ -443,7 +737,7 @@ assert.ok(!html.includes('a.download=wsGenerated.name; a.click()'), '旧未挂�
 // BFG/仪表电压写入反馈：状态必须显示在校准页，按钮可点说明原因，取消/失败有提示
 assert.ok(html.includes('id="bfgStatus"'), '校准页可见状态行');
 assert.ok(html.includes('function bfgStatus(msg)'), 'bfgStatus同步校准页与首页状态');
-assert.ok(html.includes("b.id==='btnBfgRead'||b.id==='btnBfgWriteProfile'||b.id==='btnBfgWriteDis') b.disabled=otaInProgress||panelBusy"), '写入按钮未读/未认证也可点并提示');
+assert.ok(html.includes("b.id==='btnBfgWriteProfile'||b.id==='btnBfgWriteDis') b.disabled=!bfgReady"), '写入按钮加认证/bfgState/serial 条件');
 assert.ok(html.includes('还没读取电量参数，未写入'), '未读取点写入有提示');
 assert.ok(html.includes('未连接认证，未写入'), '未认证点写入有提示');
 assert.ok(html.includes('已取消写入仪表电压档位，未发送'), '取消仪表电压写入有提示');
@@ -509,7 +803,7 @@ assert.ok(rawHtml.includes('>屋顶拾荒人</a>'), '作者抖音名字可点击
 console.log('douyin assertions passed');
 // 打开速度优化：工坊懒初始化、上游/SW 延后、赞赏码瘦身
 assert.ok(html.includes('function ensureWorkshop()'), '工坊懒初始化');
-assert.ok(html.includes("if(name==='workshop') ensureWorkshop();"), '进工坊页才初始化');
+assert.ok(html.includes("if(name==='workshop'&&!(opts&&opts.deferWorkshop)){ ensureWorkshop();"), '进工坊页才初始化');
 assert.ok(!html.includes('initRescue();\n  initWorkshop();'), '启动不初始化工坊');
 assert.ok(html.includes('deferIdle(()=>{'), 'SW/上游检查延后到空闲');
 assert.ok((rawHtml.match(/data:image\/jpeg;base64,([A-Za-z0-9+/=]+)/)[1].length) < 36000, '赞赏码已压缩瘦身');
@@ -526,7 +820,7 @@ assert.ok(rawHtml.includes('.fw-seg button.active')&&rawHtml.includes('.fw-write
 console.log('firmware C layout assertions passed');
 
 // UI 12项优化 + bug修复（2026-12-25）
-assert.equal((rawHtml.match(/class="ver-pill">v2\.9\.4</g)||[]).length,5,'五页胶囊统一v2.9.4');
+assert.equal((rawHtml.match(/class="ver-pill">v2\.9\.5</g)||[]).length,5,'五页胶囊统一v2.9.5');
 assert.ok(rawHtml.includes('id="btnBackTop"')&&html.includes("$('btnBackTop').onclick"),'回顶部按钮');
 assert.ok(rawHtml.includes('button{min-height:44px}'),'点击区≥44');
 assert.ok(rawHtml.includes('#bfgCard:not(.bfg-read) .bfg-extra{display:none}')&&html.includes("classList.add('bfg-read')"),'校准空态折叠读取后展开');
@@ -672,7 +966,7 @@ assert.ok(rawHtml.includes('SAFETY NOTICE') && rawHtml.includes('id="disclaimer"
 assert.ok(rawHtml.includes('关于倒卖与付费') && rawHtml.includes('倒卖狗死妈，倒卖狗的一切盈利行为与开发者无关，如果你是付费拿到的，恭喜你成为了大冤种。'),'红色倒卖文案');
 assert.ok(rawHtml.includes('animation:discGlow'),'红色区发光脉冲醒目');
 assert.ok(rawHtml.includes('id="discOk" type="button" disabled'),'继续按钮初始禁用');
-assert.ok(html.includes('let left=5;') && html.includes("setInterval(()=>{ left--;"),'浏览5秒倒计时');
+assert.ok(html.includes('const deadline=Date.now()+5000;'),'浏览5秒倒计时');
 assert.ok(html.includes('showEntryDisclaimer();'),'解锁后/已解锁进站显示声明');
 assert.ok(html.includes("ok.textContent='我已知晓并继续';"),'倒计时结束可进入');
 console.log('entry disclaimer assertions passed');
@@ -775,14 +1069,14 @@ console.log('site-wide card perf assertions passed');
 // 蓝牙连接稳定性审计（2026-12-25 主人：检查一下蓝牙连接稳定性）：
 // 连接各步超时防挂死、断开全清理、通知监听去重、计数器与写顺序串行、
 // 旧会话残帧只丢不杀、刷写 wake lock 防休眠。
-assert.ok(html.includes("withTimeout(this.device.gatt.connect(),12000,'蓝牙连接')"), 'gatt.connect 12秒超时');
+assert.ok(html.includes("蓝牙连接超时（12 秒）"), 'gatt.connect 12秒超时');
 assert.ok(html.includes("withTimeout(this.rx.startNotifications(),8000,'开启蓝牙通知')"), 'startNotifications 超时');
 assert.ok(html.includes('半开连接清理'), '连接失败半开清理');
 assert.ok(html.includes('this.identity=null; this.enc=null; this.server=null; this.tx=null; this.rx=null;'), '断开全清理会话');
 assert.ok(html.includes('if(!this.rx._ninebotNotifyHooked)'), '通知监听去重防重连叠加');
 assert.ok(html.includes('计数器分配+加密+写入在同一写队列任务内串行'), '计数器与上wire顺序串行');
-assert.ok(html.includes("if(!this.enc) throw new Error('蓝牙未连接，未发送')"), '断开后发送快速失败说人话');
-assert.ok(html.includes('忽略 MAC 不匹配的响应帧（旧会话残帧）'), '残帧只丢不杀pending');
+assert.ok(html.includes("if(!this.enc){ const e=new Error('蓝牙未连接，未发送')"), '断开后发送快速失败说人话');
+assert.ok(html.includes('忽略 MAC 不匹配的响应帧（旧会话残帧或丢字节错位）'), '残帧只丢不杀pending');
 assert.ok(html.includes("navigator.wakeLock.request('screen')"), '刷写wake lock防休眠');
 assert.ok(html.includes("document.addEventListener('visibilitychange'"), '切后台提示刷写保前台');
 console.log('bluetooth stability assertions passed');
@@ -804,15 +1098,15 @@ assert.ok(html.includes("6160620:'MZP5'"), '236x94版本MZP5');
 assert.ok(html.includes('const w=sup.w, h=sup.h'), '快换尺寸随主题配置不写死240x118');
 assert.ok(html.includes('非蓄能分框（236×114）不支持快换壁纸'), '非蓄能236x114明确拦截');
 assert.ok(html.includes('id="wsWallNote"')||rawHtml.includes('id="wsWallNote"'), '快换支持状态提前提示');
-assert.ok(html.includes('btn.disabled=!sup.ok'), '不支持快换时发送按钮禁用');
+assert.ok(html.includes('btn.disabled=!sup.ok||globalLockActive()'), '不支持快换时发送按钮禁用');
 assert.ok(html.includes('或直接用上方生成固件刷入换壁纸'), '不支持时指明生成刷写替代路径');
 assert.ok(!html.includes('7471476'), '236x114无版本标识不硬编');
 assert.ok(html.includes('f[6]===expectIdx0&&f[2]===respLen'), '快换回帧严格idx+len过滤杂帧');
 assert.ok(rawHtml.includes('scale(.42)'), '悬浮预览缩小不压按钮');
 assert.ok(html.includes('Math.floor(Math.max(0,el.scrollTop-10)/lh)*lh'), '日志滚动对齐行高');
 assert.ok(html.includes('async function wsWallAction(restore)'), '快换统一入口带锁');
-assert.ok(html.includes('wsWallBusy=true; stopAllPollers(); acquireWakeLock();'), '快换停轮询+保亮屏');
-assert.ok(html.includes('otaInProgress=true; panelBusy=true; updateUi();'), '快换占用OTA锁走流控写');
+assert.ok(html.includes('await acquireWakeLock();'), '快换保亮屏');
+assert.ok(html.includes("otaInProgress=true; const panelToken=acquirePanelBusy('wall');"), '快换占用OTA锁走流控写');
 assert.ok(html.includes('if(client.pending||client.busy){ setStatus('), '快换要求无pending请求(原版wallLock)');
 assert.ok(html.includes("$('wsWallSend').onclick=()=>wsWallAction(false);"), '快换发送走带锁入口');
 assert.ok(html.includes("$('wsWallRestore').onclick=()=>wsWallAction(true);"), '恢复内置走带锁入口');
@@ -822,12 +1116,17 @@ console.log('quick wallpaper fix assertions passed');
 {
   assert.ok(!rawHtml.includes('otaFlow'),'deployed index obfuscated');
   const src=html; // 解密后脚本（勿读仓库外明文备份，CI 无此文件）
-  assert.ok(src.includes('otaFlow && canWithResp'),'OTA uses write-with-response flow control');
-  assert.ok(src.includes('if(otaFlow) await sleep(25)'),'OTA no-response fallback pacing 25ms');
+  assert.ok(src.includes('otaFlow && canWithoutResp'),'OTA hybrid no-response flow');
+  assert.ok(src.includes('this.otaWriteCount%16===0'),'OTA barrier write-with-response every 16');
+  assert.ok(src.includes('this.otaPaceMs=Math.min(25,this.otaPaceMs*1.5)'),'OTA pacing backoff on slow barrier');
+  assert.ok(src.includes('resetOtaPace(preserve){'),'OTA pace reset per flash, resume preserves');
+  assert.ok((src.match(/this\.resetOtaPace\(/g)||[]).length>=4,'DIS/TFT/MCU/wall reset pace');
+  assert.ok(src.includes('if(!canWithResp && this.otaPaceMs<20) this.otaPaceMs=20;'),'no barrier -> conservative pace floor');
+  assert.ok((src.match(/this\.noteOtaRetransmit\(\);/g)||[]).length>=3,'retransmit widens pace DIS/TFT/MCU');
   assert.ok(src.includes('刷写中断：蓝牙断开时进度'),'disconnect logs flash progress');
   assert.ok(src.includes('自动重连续刷（第 ${attempt+1}/2 次）'),'TFT auto reconnect resume max 2');
   assert.ok(src.includes("kind!=='TFT'||flashAbort||attempt>=2"),'DIS/MCU no auto resume');
-  assert.ok(src.includes('stopAllPollers();\n  await stopWsLink'),'pollers stopped + wake lock in runFlash');
+  assert.ok(src.includes('await stopWsLink'),'stop link + wake lock in runFlash');
   console.log('flashing disconnect fix assertions passed');
 }
 
@@ -841,7 +1140,7 @@ assert.ok(html.includes('wsVerifyWallLzpi(lzpi,w,h);'), 'overlay/快换生成后
 assert.ok(html.includes('wsVerifyWallLzpi(plain.subarray(wallOff,wallOff+48+chosen.comp.length),w,h)'), '模板生成后自检');
 assert.ok(html.includes('dv.setUint32(wallOff+44,wsAdler32(plain.subarray(wallOff+12,wallOff+44)),true)'), '模板头校验重算');
 assert.ok(html.includes('const lzpi=wsPackLzpi(chosen.raw,w,h,chosen.comp);'), '快换与生成共用打包(头校验齐全)');
-assert.ok(html.includes('const budget=cfg.mode===1?22160:30298;'), 'overlay壁纸槽预算按模式');
+assert.ok(html.includes('const budget=cfg.mode===1?22160:30298;'), 'overlay生成预算22-30KB');
 assert.ok(html.includes('pw:236,ph:mode===1?94:114'), '蓄能壁纸236x94非蓄能236x114');
 assert.ok(!html.includes('ph:mode===1?114:94'), '旧写反高度已删');
 assert.ok(html.includes('plain.fill(0,1489216,1519562);'), '原版整槽清零');
@@ -853,8 +1152,8 @@ assert.ok(html.includes("WS_PV_THEMES.glass.wall=wsClassicWallUrl('glass')"), '�
 assert.ok(html.includes("WS_PV_THEMES.silver.wall=wsClassicWallUrl('silver')"), '银灰预览壁纸同源');
 assert.ok(!html.includes('未选图保留原壁纸'), '无保留原壁纸例外文案');
 assert.ok(html.includes('const src=wsPreviewWallSrc();'), '快换未选图用预览图同源');
-assert.ok(html.includes('wsCompressWall(img,w,h,22176-48)'), '快换完整压缩链');
-assert.ok(html.includes('[96,64,48,32,24,16,12,8]'), '压缩链调色板降至8色');
+assert.ok(html.includes('wsCompressWall(img,w,h,22128)'), '快换完整压缩链且预算调回最高22128');
+assert.ok(html.includes('[128,96,64,48,32,24,16,12,8]'), '压缩链调色板降至8色');
 assert.ok(html.includes("0x0820:'inner'") && html.includes("0x1865:'inner'") && html.includes("0x0061:'inner'"), 'RGB菜单映射含赤刃/自定义模板');
 assert.ok(html.includes('银灰主题需蓄能喷射模式'), '银灰非蓄能明确报错');
 assert.ok(html.includes('B_if_nosGate_regardless_of_silver'), 'B补丁键名正确');
@@ -894,7 +1193,7 @@ assert.ok(!html.includes('>>>0)>>(32-HASH_BITS)'), 'LZO hashAt 不再符号右�
   assert.ok(m[0].includes("wsPv.wallUrl=null"), '选图失败清预览 wallUrl');
   assert.ok(m[0].includes("$('wsWallFile').value=''"), '选图失败清文件输入');
   assert.ok(m[0].includes('wsPvInvalidate()'), '选图失败作废已生成包');
-  assert.ok(m[0].includes('wsSyncUi()'), '选图失败同步界面状态');
+  assert.ok(m[0].includes('wsSyncUi(true)'), '选图失败同步界面状态且不重置 NOS');
 }
 console.log('workshop LZO hash + wallpaper pick-failure assertions passed');
 
@@ -902,13 +1201,13 @@ console.log('workshop LZO hash + wallpaper pick-failure assertions passed');
 {
   // 1 救砖停止：connect 后、认证后、runFlash 前都查停止标志，runFlash 不清救砖停止
   assert.ok((html.match(/rescueStopRequested\|\|!rescueRunning/g) || []).length >= 2
-    && html.includes('while(rescueRunning&&!rescueStopRequested)'), '救砖停止多点检查');
-  assert.ok(html.includes("if(rescueRunning&&rescueStopRequested){ log('救砖已请求停止，未开始刷写。'); return false; }"), 'runFlash 救砖停止守卫');
+    && html.includes('while(rescueRunning&&gen===rescueGen&&!rescueStopRequested)'), '救砖停止多点检查');
+  assert.ok(html.includes("if(rescueRunning&&rescueStopRequested){ log('救砖已请求停止，未开始刷写。'); return failEarly(null); }"), 'runFlash 救砖停止守卫+清锁');
   assert.ok(html.includes('if(!rescueRunning) flashAbort=false;'), 'runFlash 不清救砖停止标志');
   // 2 bfgState 绑 SN
   assert.ok(html.includes('serial:client.identity?client.identity.serial:null'), 'readBfgAll 记录 SN');
-  assert.equal((html.match(/bfgState\.serial!==client\.identity\.serial/g) || []).length, 2, 'Profile/0x92 写入前校验 SN');
-  assert.ok(html.includes('if(!client.identity) bfgState=null;'), '断开清 bfgState');
+  assert.ok((html.match(/bfgState\.serial!==client\.identity\.serial/g) || []).length >= 2, 'Profile/0x92 写入前校验 SN');
+  assert.ok(html.includes('clearCalibrationUi(calSerial?'), '断开/换车清校准DOM');
   // 4 救砖自定义 pending 不弹回默认
   assert.ok(html.includes('customPending'), '救砖 customPending 状态');
   assert.ok(html.includes("if(slot.customPending||(slot.fw&&slot.fw.custom)) sel.value='__custom__';"), '下拉保持自定义');
@@ -927,7 +1226,7 @@ console.log('workshop LZO hash + wallpaper pick-failure assertions passed');
   const addHist = html.slice(html.indexOf('function addRescueHistory'), html.indexOf('async function fwCacheKeys'));
   assert.ok(addHist.includes('try{') && addHist.includes('catch(e)'), 'addRescueHistory 内部 try/catch');
   // 16 modal 重入守卫 + timedConfirm 清 interval
-  assert.ok(html.includes('let modalBusy=false;'), 'modalBusy 守卫');
+  assert.ok(html.includes('let modalBusy=false, modalOpenedAt=0;'), 'modalBusy 守卫');
   assert.equal((html.match(/if\(modalBusy\) return Promise\.resolve\(false\);/g) || []).length, 2, 'modalConfirm/timedConfirm 重入 resolve(false)');
   const tc = html.slice(html.indexOf('function timedConfirm'), html.indexOf('function initCurrent'));
   assert.ok(tc.includes('clearInterval(timer);'), 'timedConfirm interval 必清');
@@ -969,7 +1268,7 @@ console.log('TFT appendix fix assertions passed');
 {
   assert.ok(html.includes('id="wsWeatherShield" checked'), '屏蔽天气报警页开关默认开');
   assert.equal((html.match(/const weatherShield=wsApplyWeatherShield\(plain\);/g) || []).length, 2, 'overlay+模板两条生成路径都打补丁');
-  assert.ok(html.includes('跳过不硬打'), '原字节不匹配跳过并日志');
+  assert.ok(html.includes('无法确认已屏蔽，已中止生成'), '原字节不匹配中止生成fail-closed');
   const plain = new Uint8Array(1791276);
   const dv = new DataView(plain.buffer);
   plain.set(new TextEncoder().encode('RAW4TFT\0'), 0);
@@ -995,7 +1294,7 @@ console.log('TFT appendix fix assertions passed');
   assert.equal(dv.getUint32(0x10, true), x.wsSampledCrc32(plain), '采样 CRC 重算正确');
   assert.ok(plain.subarray(1489216, 1489216 + 4096).every((v, i) => v === (i & 0xff)), '壁纸槽不动');
   const bad = orig.slice(); bad[0xb60c] = 0x00;
-  assert.equal(x.wsApplyWeatherShield(bad), 'skipped', '原字节不匹配跳过');
+  assert.throws(()=>x.wsApplyWeatherShield(bad), /已中止生成/, '原字节不匹配中止');
   assert.equal(bad[0xb60c], 0x00, '跳过时不硬打');
 }
 console.log('weather warn shield assertions passed');
@@ -1003,12 +1302,13 @@ console.log('weather warn shield assertions passed');
 // 一键全车体检：卡片注册、只读、异常判定、未读到标注、分享
 {
   assert.ok(html.includes('id="healthCard"'), '体检卡存在');
-  assert.ok(html.includes("'page-home':['btWarn','resumeBanner','connectCard','healthCard','vehicleCard','logCard']"), '体检卡注册首页连接卡下');
+  assert.ok(html.includes("'page-home':['btWarn','resumeBanner','connectCard','vehicleCard','healthCard','logCard']"), '体检卡注册首页连接卡下');
   assert.ok(html.includes('<div class="card glass" id="healthCard">'), '体检卡未连接也显示');
   assert.ok(!html.includes('id="healthCard" style="display:none"'), '体检卡不隐藏');
   assert.ok(html.includes('连接认证后可用'), '未连接体检提示');
   assert.ok(html.includes("$('healthCard').style.display='block'"), '体检卡始终显示');
-  assert.ok(html.indexOf('id="connectCard"')<html.indexOf('id="healthCard"')&&html.indexOf('id="healthCard"')<html.indexOf('id="vehicleCard"'), '体检卡在连接卡下方车辆卡上方');
+  assert.ok(html.indexOf('id="connectCard"')<html.indexOf('id="vehicleCard"')&&html.indexOf('id="vehicleCard"')<html.indexOf('id="healthCard"'), '车辆卡在连接卡下方体检卡上方，临时配对不被体检卡压到屏外');
+  assert.ok(html.indexOf('id="btnPair"')>html.indexOf('id="connectCard"')&&html.indexOf('id="btnPair"')<html.indexOf('id="vehicleCard"')&&html.includes("pairRow.style.display=(connected&&client.identity&&!client.authenticated)?'flex':'none'"), '临时配对按钮在连接卡内、未认证时显示');
   assert.ok(html.includes('id="btnHealth"'), '体检按钮');
   assert.ok(html.includes('id="btnHealthShare"'), '分享报告按钮');
   assert.ok(html.includes('async function runHealthCheck()'), '体检流程');
@@ -1035,16 +1335,16 @@ console.log('health check assertions passed');
 {
   // 5 蓝牙 NetworkError 不再显示网络失败，且含“已断开”供 TFT 自动续刷识别
   const netErr=new Error('GATT operation failed for unknown reason'); netErr.name='NetworkError';
-  assert.ok(x.errText(netErr,'x','ble').includes('蓝牙写入失败（已断开）'),'ble NetworkError 语境');
+  assert.ok(x.errText(netErr,'x','write').includes('蓝牙写入失败（已断开）') && x.errText(netErr,'x','ble').includes('已断开') && x.errText(netErr,'x','connect').includes('连接失败'),'NetworkError 语境区分');
   assert.ok(x.errText(netErr,'x').includes('网络连接失败'),'非蓝牙语境仍为网络失败');
-  assert.ok(html.includes("errText(e,'蓝牙写入失败（已断开），请重新连接车辆','ble')"),'writeWireNow 带蓝牙语境重抛');
+  assert.ok(html.includes("errText(e,'蓝牙写入失败（已断开），请重新连接车辆','write')"),'writeWireNow 带蓝牙语境重抛');
 
   // 1 联动/快换走 exchange 共用锁，不再直接 newPending；刷写/救砖/面板先停联动
   assert.ok(!html.includes('client.newPending'),'无直接 client.newPending 绕锁');
   assert.ok(html.includes('await stopWsLink(\'开始刷写\')'),'runFlash 停联动');
   assert.ok(html.includes('await stopWsLink(\'开始救砖\')'),'startRescue 停联动');
   assert.ok(html.includes('await stopWsLink(\'开始其他操作\')'),'panelAction 停联动');
-  assert.ok(html.includes('wsLink.loopPromise=wsLinkLoop(wsLink.session)'),'联动循环 promise 可等待');
+  assert.ok(html.includes('wsLink.loopPromise=wsLinkLoop(session)'),'联动循环 promise 可等待');
   x.wsLink.running=true;
   let loopEnded=false;
   x.wsLink.loopPromise=x.sleep(60).then(()=>{loopEnded=true;});
@@ -1140,17 +1440,19 @@ console.log('health check assertions passed');
   assert.ok(html.includes('点此选择车辆'),'救砖点选文案');
   assert.ok(html.includes("ename==='SecurityError'"),'救砖 SecurityError 分支');
   assert.ok(html.includes('rescuePickedDevice=device'),'选到设备复用同一对象直连');
+  assert.ok(html.includes('已清除该设备并重新显示'),'已选车后 SecurityError 不循环弹选车');
+  assert.ok(html.includes('继续轮换扫描其他已授权设备'),'救砖扫描轮换不卡首个设备');
   assert.ok(html.includes("el.id==='btnRescuePick') return rescueRunning"),'救砖点选按钮不被全局锁禁用');
 
   // 8 设备名按 id 存本机回退
   x.rememberDeviceName('dev-1','NB-TEST');
   assert.equal(x.storedDeviceName('dev-1'),'NB-TEST','设备名按 id 存储');
-  assert.ok(html.includes('storedDeviceName(this.device.id)'),'connect 空名回退');
+  assert.ok(html.includes('storedDeviceName(device.id)'),'connect 空名回退');
 
   // 低风险：计数器检查 / properties / SW 刷新避让 / fwDb 单例
   assert.ok(html.includes('加密计数器剩余不足'),'刷写前计数器检查');
-  assert.ok(html.includes('props.write'),'写入方式查 properties.write');
-  assert.ok(html.includes('otaInProgress||flashLockKind||rescueRunning||authBusy||panelBusy'),'SW 刷新避开配对/校准');
+  assert.ok(html.includes('props.write!==false'),'写入方式查 properties.write（部分缺失按可用）');
+  assert.ok(html.includes('swBlockReason')&&html.includes('generateBusy')&&html.includes('modalBusy'),'SW 刷新避开配对/校准/生成/确认');
   assert.ok(html.includes('fwDbPromise'),'fwDb 连接单例不泄漏');
   {
     const c=new x.BleClient();
@@ -1171,4 +1473,658 @@ console.log('health check assertions passed');
       e=>/蓝牙写入失败（已断开）/.test(e.message),'蓝牙写失败重抛中文已断开');
   }
 }
+// App 重新配对轮换车端密钥后，浏览器旧密钥认证失败必须保持连接可直接临时配对，
+// 不能断开逼清浏览器缓存（2026-12-27 实车反馈）
+{
+  assert.ok(html.includes("e.code='STALE_KEY'"), '旧密钥失效判定');
+  assert.ok(html.includes('不用清浏览器缓存'), '失效后免清缓存文案');
+  assert.ok(html.includes('forgetKey(identity.serial)'), '失效清本机旧密钥');
+  assert.ok(html.includes('6000, false, !savedKeyLogin'), '保存密钥登录超时不断开');
+  const c=new x.BleClient();
+  let disconnected=false;
+  c.disconnect=()=>{ disconnected=true; };
+  c.enc={establish:async()=>{},
+    decryptFrame:async()=>({valid:false,counter:1,plain:new Uint8Array(7)})};
+  c.sendEncryptedRequest=async()=>{
+    setTimeout(()=>c.handleNotification(
+      new Uint8Array([0x5a,0xa5,0,4,0x3e,0x5d,1,0,0,0,0,0,1])),0);
+  };
+  const identity={savedKey:true,authParameter:new Uint8Array(16),
+    serialBytes:new Uint8Array(14),serial:'TESTSN12345678'};
+  await assert.rejects(()=>c.login(identity,new Uint8Array(16)),
+    e=>e.code==='STALE_KEY','MAC 不匹配立即判旧密钥失效');
+  assert.equal(disconnected,false,'旧密钥失效不断开蓝牙');
+  assert.equal(c.pending,null,'失效后无残留 pending，可直接配对');
+  x.storeKey('TESTSN12345678',new Uint8Array(16).fill(0xCD));
+  x.forgetKey('TESTSN12345678');
+  assert.equal(x.savedKeyFor('TESTSN12345678'),null,'forgetKey 清会话与本机旧密钥');
+}
+console.log('stale saved-key regression assertions passed');
 console.log('audit 13-item regression assertions passed');
+
+// 刷写蓝牙断连全面修复（2026-12-27）：行为测试
+{
+  const mkClient = () => {
+    const c = new x.BleClient();
+    c.device = { gatt: { connected: true, disconnect() { this.connected = false; } } };
+    c.tx = { properties: { write: true, writeWithoutResponse: true },
+      writeValueWithResponse: async () => {}, writeValueWithoutResponse: async () => {} };
+    c.enc = { encryptFrame: async (counter, plain) => plain,
+      decryptFrame: async () => ({ valid: true, counter: 99,
+        plain: new Uint8Array([0x5a, 0xa5, 0, 0x23, 0x3e, 8, 0]) }) };
+    c.authenticated = true;
+    return c;
+  };
+
+  // GATT 写挂死：超时抛错+断开清理，不再卡死 writeChain/刷写
+  {
+    const c = mkClient();
+    c.gattWriteTimeoutMs = 60;
+    c.tx.writeValueWithoutResponse = () => new Promise(() => {});
+    await assert.rejects(() => c.writeWireNow(new Uint8Array([1, 2, 3])),
+      e => e.code === 'BLE_WRITE_TIMEOUT' && e.resumable, 'GATT 写挂死超时抛错');
+    assert.equal(c.device.gatt.connected, false, '写超时断开清理防迟到帧串入');
+    assert.equal(c.tx, null, '写超时后 tx 清空');
+    // iapAndWait 写挂死同样进失败路径（旧版 pending 超时 unhandled、永不抛错）
+    const c2 = mkClient();
+    c2.gattWriteTimeoutMs = 60;
+    c2.tx.writeValueWithoutResponse = () => new Promise(() => {});
+    await assert.rejects(
+      () => c2.iapAndWait(0x23, 8, 0, new Uint8Array(128), 5000, 'TFT IAP WRITE 0'),
+      e => e.code === 'BLE_WRITE_TIMEOUT' && e.resumable, 'iapAndWait 写挂死进续刷路径');
+    assert.equal(c2.pending, null, '写挂死后无残留 pending');
+  }
+
+  // IAP 响应超时：不断连、标志 resumable、pending 清理
+  {
+    const c = mkClient();
+    await assert.rejects(
+      () => c.iapAndWait(0x23, 8, 0, new Uint8Array(128), 80, 'TFT IAP WRITE 0'),
+      e => e.code === 'BLE_TIMEOUT' && e.resumable, 'IAP 超时标志 resumable');
+    assert.equal(c.device.gatt.connected, true, 'IAP 超时保持蓝牙连接不主动断');
+    assert.equal(c.pending, null, 'IAP 超时后无残留 pending');
+    assert.ok(html.includes('设备 IAP 状态不明'), 'IAP 超时明示状态不明不假装确定');
+    assert.ok(html.includes("10000, 'DIS IAP WRITE '") && html.includes("8000, 'DIS IAP BEGIN'")
+      && html.includes("10000, 'TFT IAP BEGIN'") && html.includes("10000, 'TFT IAP CRC'"),
+      'DIS/TFT IAP 超时放宽');
+    assert.ok(html.includes('armAfterSend'), '响应定时器发送完成后才启动');
+  }
+
+  // drain 总上限 2 秒：持续回帧也不能让 BEGIN/CRC 永不发送
+  {
+    const c = mkClient();
+    let drainCounter = 100;
+    c.enc.decryptFrame = async () => ({ valid: true, counter: ++drainCounter,
+      plain: new Uint8Array([0x5a, 0xa5, 0, 0x23, 0x3e, 8, 0]) });
+    let feeding = true;
+    const feed = async () => {
+      while (feeding) {
+        await x.sleep(100);
+        await c.handleNotification(new Uint8Array([0x5a, 0xa5, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]));
+      }
+    };
+    const feedP = feed();
+    const t0 = Date.now();
+    await c.drainStrayIapAcks(0x23);
+    const elapsed = Date.now() - t0;
+    feeding = false; await feedP;
+    assert.ok(elapsed >= 1800 && elapsed < 2800, 'drain 持续回帧 2 秒上限，实际 ' + elapsed + 'ms');
+    assert.equal(c.pending, null, 'drain 上限后无残留 pending');
+    // drain 中断开明确抛错不继续发送
+    const c2 = mkClient();
+    c2.device.gatt.connected = false;
+    await assert.rejects(() => c2.drainStrayIapAcks(0x23),
+      e => e.code === 'BLE_DISCONNECTED', 'drain 断开明确抛错');
+  }
+
+  // exchange 刷写期硬拦截 + 快换豁免
+  {
+    const c = mkClient();
+    x.setOtaForTest(true);
+    try {
+      await assert.rejects(() => c.exchange(new Uint8Array([0x5a]), () => true, 100, false),
+        e => e.code === 'OTA_IN_PROGRESS', '刷写期 exchange 硬拦截');
+      c.sendEncryptedRequest = async (plain, req) => {
+        if (c.pending === req) { c.pending = null; clearTimeout(req.timer); }
+        req.resolve(new Uint8Array([0x5a, 0xa5, 0, 1, 0x3e, 8, 0]));
+      };
+      const f = await c.exchange(new Uint8Array([0x5a]), () => true, 1000, false, { otaExempt: true });
+      assert.equal(f[6], 0, '快换豁免 exchange 放行');
+    } finally { x.setOtaForTest(false); }
+    assert.ok(!html.includes('otaExchangeExempt'), '全局 exchange 豁免标志已删，只认显式 otaExempt');
+    assert.ok(html.includes("flashLockKind='TFT'; applyGlobalLock();"),
+      '工坊刷写入口准备期上全局锁');
+  }
+
+  // RESET 写失败仍判成功（CRC 已过），不触发续刷
+  {
+    const c = mkClient();
+    c.iapAndWait = async (board, cmd) =>
+      new Uint8Array([0x5a, 0xa5, 0, board, 0x3e, cmd, 0]);
+    c.iapNoWait = async () => { throw new Error('蓝牙写入失败（已断开），请重新连接车辆'); };
+    let lastPercent = -1;
+    await c.runTftOta(new Uint8Array(128), () => {}, p => { lastPercent = p; });
+    assert.equal(lastPercent, 100, 'TFT RESET 失败仍完成 100%');
+    await c.runDisOta(new Uint8Array(128), () => {}, p => { lastPercent = p; });
+    assert.equal(lastPercent, 100, 'DIS RESET 失败仍完成 100%');
+    assert.ok(html.includes('CRC 已通过，固件已写入，但 RESET 发送失败'), 'RESET 失败日志明示已写入');
+    assert.ok(html.includes('车辆重启，蓝牙断开（刷写已完成，属预期）'), 'RESET 后断开不打刷写中断误报');
+  }
+
+  // resumeIndex == packetCount 允许进 CRC；status=5 耗尽 resumable
+  {
+    const c = mkClient();
+    const stages = [];
+    c.iapAndWait = async (board, cmd, index, data, timeout, stage) => {
+      stages.push(stage);
+      if (cmd === 7) return new Uint8Array([0x5a, 0xa5, 7, 0x23, 0x3e, 7, 0, 0, 0, 0, 2, 0, 0, 0]);
+      return new Uint8Array([0x5a, 0xa5, 0, 0x23, 0x3e, cmd, 0]);
+    };
+    c.iapNoWait = async () => {};
+    await c.runTftOta(new Uint8Array(256), () => {}, () => {});
+    assert.deepEqual(stages, ['TFT IAP BEGIN', 'TFT IAP CRC'],
+      'resumeIndex=packetCount 跳过写包直接 CRC');
+    const c2 = mkClient();
+    c2.iapAndWait = async (board, cmd) =>
+      new Uint8Array([0x5a, 0xa5, 0, 0x23, 0x3e, cmd, cmd === 8 ? 5 : 0]);
+    c2.iapNoWait = async () => {};
+    await assert.rejects(() => c2.runTftOta(new Uint8Array(128), () => {}, () => {}),
+      e => e.code === 'IAP_RETRANSMIT_EXHAUSTED' && e.resumable,
+      'status=5 重传耗尽带 resumable 标志进自动续刷');
+  }
+
+  // pair 发送失败清 pending；旧设备断开事件不误杀新会话；灯效超时不断连
+  {
+    const c = mkClient();
+    c.enc = { establish: async () => {}, establishPairing: async () => {} };
+    c.sendEncryptedNoWait = async () => {};
+    c.sendEncryptedRequest = async () => { throw new Error('蓝牙写入失败（已断开），请重新连接车辆'); };
+    const identity = { authParameter: new Uint8Array(16), serialBytes: new Uint8Array(14) };
+    await assert.rejects(() => c.pair(identity), /蓝牙写入失败/, 'pair 发送失败抛错');
+    assert.equal(c.pending, null, 'pair 发送失败清 pending 不泄漏 60 秒定时器');
+
+    const c2 = mkClient();
+    const oldDev = { gatt: { connected: false } };
+    c2.onDisconnected(oldDev);
+    assert.equal(c2.authenticated, true, '旧设备断开事件不误杀新会话');
+    const chainBefore = c2.recvChain;
+    c2.device.gatt.connected = false;
+    c2.onDisconnected(c2.device);
+    assert.equal(c2.authenticated, false, '本设备断开正常清理');
+    assert.notEqual(c2.recvChain, chainBefore, '断开重置 recvChain');
+
+    const c3 = mkClient();
+    let exchangeArgs = null;
+    c3.exchange = async (...args) => {
+      exchangeArgs = args;
+      const reply = x.Lighting.setRequest({
+        parking: { zone: 0, mode: 1, r: 1, g: 2, b: 3, r2: 4, g2: 5, b2: 6, hz: 4 },
+        running: { zone: 1, mode: 0, r: 7, g: 8, b: 9, r2: 10, g2: 11, b2: 12, hz: 4 } });
+      reply[3] = 0x01; reply[4] = 0x3E; reply[5] = 0x71;
+      return reply;
+    };
+    await c3.readLighting();
+    assert.equal(exchangeArgs[3], false, '灯效读超时不断连');
+    await c3.setLighting({ zone: 0, mode: 1, r: 1, g: 2, b: 3, r2: 4, g2: 5, b2: 6, hz: 4 });
+    assert.equal(exchangeArgs[3], false, '灯效写超时不断连');
+  }
+
+  // 节流下限 8ms、进度 DOM 节流、WakeLock 失败日志、计数器余量
+  assert.ok(html.includes('Math.max(8,this.otaPaceMs*0.95)'), 'TFT 节流下限 8ms、衰减放慢');
+  assert.ok(!html.includes('Math.max(4,this.otaPaceMs'), '旧 4ms 节流下限已删');
+  assert.ok(html.includes('idx-lastProgressUiIdx<16'), '进度 DOM 每 16 包节流');
+  assert.ok(html.includes('WakeLock 申请失败') && html.includes('await acquireWakeLock();'),
+    'WakeLock await+失败打日志');
+  assert.ok(html.includes('Math.ceil(packetCount*2*1.25)+128'),
+    '计数器余量按发送+应答+25%重传预检');
+  assert.ok(html.includes("el.id==='modalOk'"), '全局锁豁免确认弹窗按钮');
+  // runFlash 早期 return 清 flashLockKind，全局锁不永久卡死
+  {
+    x.setFlashLock('TFT');
+    const savedCounter = x.client.counter;
+    x.client.counter = 0xFFFF;
+    try {
+      assert.equal(await x.runFlash('TFT', new Uint8Array(128), 'test'), false,
+        '计数器不足 runFlash 早期返回');
+      assert.equal(x.getFlashLock(), null, '早期 return 清 flashLockKind');
+      assert.equal(x.getOta(), false, '早期 return 不留 ota 锁');
+    } finally { x.client.counter = savedCounter; x.setFlashLock(null); }
+  }
+  console.log('flashing BLE disconnect comprehensive fix assertions passed');
+}
+
+// 刷固件中途断开四路审计修复（2026-12-27 SW v89）
+{
+  const mkClient = () => {
+    const c = new x.BleClient();
+    c.device = { gatt: { connected: true, disconnect() { this.connected = false; } } };
+    c.tx = { properties: { write: true, writeWithoutResponse: true },
+      writeValueWithResponse: async () => {}, writeValueWithoutResponse: async () => {} };
+    c.enc = { encryptFrame: async (counter, plain) => plain,
+      decryptFrame: async () => ({ valid: true, counter: 99,
+        plain: new Uint8Array([0x5a, 0xa5, 0, 0x23, 0x3e, 8, 0]) }) };
+    c.authenticated = true;
+    return c;
+  };
+  // 路2-1 旧会话写超时不重置新会话写链
+  {
+    const c = mkClient();
+    const timeoutErr = () => { const e = new Error('蓝牙写入超时'); e.code = 'BLE_WRITE_TIMEOUT'; return e; };
+    let releaseOld;
+    const oldTask = c.enqueueWrite(c.connGen, () => new Promise((_, rej) => { releaseOld = () => rej(timeoutErr()); }));
+    await x.sleep(10);
+    c.connGen++; // 断开/重连新会话
+    const sentinel = Promise.resolve('new-session');
+    c.writeChain = sentinel;
+    releaseOld();
+    await assert.rejects(() => oldTask);
+    assert.equal(c.writeChain, sentinel, '旧会话超时不孤立新会话队列');
+    // 同会话但已有后续排队也不重置（链身份守卫）
+    const c2 = mkClient();
+    const first = c2.enqueueWrite(c2.connGen, async () => { await x.sleep(20); throw timeoutErr(); });
+    const second = c2.enqueueWrite(c2.connGen, async () => 'second-ran');
+    await assert.rejects(() => first);
+    assert.equal(await second, 'second-ran', '后续排队写不被超时重置孤立、顺序执行');
+  }
+  // 路2-2 节流：续刷保留 pace、上限统一 25、衰减放慢、start-to-start
+  {
+    const c = mkClient();
+    c.otaPaceMs = 20; c.resetOtaPace(true);
+    assert.equal(c.otaPaceMs, 20, '续刷保留已学慢速 pace 不回 8ms');
+    c.resetOtaPace(false); assert.equal(c.otaPaceMs, 8, '全新刷写 pace 从 8ms');
+    c.otaPaceMs = 20; c.noteOtaRetransmit();
+    assert.equal(c.otaPaceMs, 25, '重传升速上限 25');
+    assert.ok(html.includes('Math.min(25,this.otaPaceMs*1.5)'), '屏障升速上限统一 25 不反降');
+    assert.ok(html.includes('this.otaLastWriteAt=Date.now();\n        };'), 'pace start-to-start 赋值');
+    assert.ok(html.includes('{preservePace:attempt>0}'), '自动续刷保留 pace');
+  }
+  // 路2-3 properties 部分缺失按可用 + 同帧换模式重试 + withResp 节流
+  {
+    const c = mkClient();
+    let used = '';
+    c.tx = { properties: { writeWithoutResponse: true },
+      writeValueWithResponse: async () => { used = 'with'; },
+      writeValueWithoutResponse: async () => { used = 'without'; } };
+    c.resetOtaPace(); c.otaWriteCount = 15;
+    x.setOtaForTest(true);
+    try { await c.writeWireNow(new Uint8Array([1])); } finally { x.setOtaForTest(false); }
+    assert.equal(used, 'with', 'properties 缺 write 字段按可用，屏障走有响应写');
+    const c2 = mkClient();
+    const modes = [];
+    c2.tx.writeValueWithoutResponse = async () => { modes.push('without');
+      const e = new Error('write not supported'); e.name = 'NotSupportedError'; throw e; };
+    c2.tx.writeValueWithResponse = async () => { modes.push('with'); };
+    await c2.writeWireNow(new Uint8Array([1]));
+    assert.deepEqual(modes, ['without', 'with'], '写方式不支持同帧换模式重试一次');
+    assert.ok(html.includes("if(this.otaPaceMs<20) this.otaPaceMs=20; await paceWait();"),
+      '只有有响应写时刷写也节流');
+  }
+  // 路2-4 写挂死但 ack 已到不断健康会话
+  {
+    const c = mkClient();
+    c.gattWriteTimeoutMs = 60;
+    setTimeout(() => { c.lastFrameAt = Date.now(); }, 15);
+    await assert.rejects(() => c.gattWrite(() => new Promise(() => {}), c.connGen),
+      e => e.code === 'BLE_WRITE_TIMEOUT' && e.ackProgress === true, 'ack 进展标记');
+    assert.equal(c.device.gatt.connected, true, 'ack 已到不主动断健康会话');
+    assert.notEqual(c.tx, null, '健康会话 tx 保留');
+  }
+  // 路2-5 通知重同步 + DataView byteOffset
+  {
+    assert.ok(html.includes('dv.buffer.slice(dv.byteOffset,dv.byteOffset+dv.byteLength)'),
+      '通知 DataView 尊重 byteOffset');
+    const c = mkClient();
+    let validCount = 0;
+    c.enc.decryptFrame = async wire => {
+      if (wire[3] === 0x23) { validCount++;
+        return { valid: true, counter: 50, plain: new Uint8Array([0x5a,0xa5,0,0x23,0x3e,8,0]) }; }
+      return { valid: false, counter: 0, plain: new Uint8Array(0) };
+    };
+    // 坏帧(13B)内嵌真帧头，真帧后半在坏帧之后：重同步应救回真帧
+    const bad = new Uint8Array([0x5a,0xa5,0,1,2, 0x5a,0xa5,0,0x23,0x3e,8,0,9, 9,9,9,9,9]);
+    await c.handleNotification(bad);
+    assert.equal(validCount, 1, '丢字节错位后重同步救回被吞 ack');
+    assert.ok(html.includes('通知帧错位已重同步'), '重同步留痕');
+    assert.ok(html.includes('cur.slice(stale.length)'), '半帧清理只剥过期前缀不删合并真帧');
+  }
+  // 路2-6 nextCounter 不毒化 + resumable
+  {
+    const c = mkClient();
+    c.counter = 0x10000;
+    assert.throws(() => c.nextCounter(), e => e.code === 'COUNTER_EXHAUSTED' && e.resumable);
+    assert.equal(c.counter, 0x10000, '计数器耗尽抛错不再递增毒化');
+    c.counter = 0xFFFF;
+    assert.equal(c.nextCounter(), 0xFFFF, '上限值可用');
+  }
+  // 路2-7 MTU 只留痕不盲改
+  assert.ok(html.includes('MTU 更小时无协议实证不盲降分片'), 'MTU 无回退明确日志');
+  // 路1 R5 status=0 ackIdx 落后退回重发
+  {
+    const c = mkClient();
+    const writeStages = [];
+    let ackSeq = [0, 0, 1];
+    c.iapAndWait = async (board, cmd, index, data, timeout, stage) => {
+      if (cmd === 7) return new Uint8Array([0x5a,0xa5,7,0x23,0x3e,7,0, 0,1,0,255,255,255,255]);
+      if (cmd === 8) { writeStages.push(stage);
+        const ack = ackSeq.shift();
+        return new Uint8Array([0x5a,0xa5,4,0x23,0x3e,8,0, ack,0,0,0]); }
+      return new Uint8Array([0x5a,0xa5,0,0x23,0x3e,cmd,0]);
+    };
+    c.iapNoWait = async () => {};
+    await c.runTftOta(new Uint8Array(256), () => {}, () => {});
+    assert.deepEqual(writeStages, ['TFT IAP WRITE 0','TFT IAP WRITE 1','TFT IAP WRITE 1'],
+      'ackIdx 落后当前包退回重发不跳包');
+  }
+  // 路1 R4 MCU 分块 status=5 整块重试
+  {
+    const c = mkClient();
+    let noWait = 0, waits = 0;
+    c.iapNoWait = async () => { noWait++; };
+    c.iapAndWait = async () => { waits++;
+      return new Uint8Array([0x5a,0xa5,0,0x02,0x3e,8, waits === 1 ? 5 : 0]); };
+    const stages = [];
+    await c.writeMcuBlocks(0x02, new Uint8Array(4096), m => stages.push(m), () => {}, {sent:0,acked:0});
+    assert.equal(waits, 2, 'MCU 分块 status=5 重试整块');
+    assert.equal(noWait, 64, '整块重发全部无应答分片');
+    assert.ok(stages.some(m => m.includes('请求重传整块')), '整块重传留痕');
+  }
+  // 路1 R6/R10 无 pending IAP 错误日志 + RESET 警告不被完成文案覆盖
+  {
+    assert.ok(html.includes('收到无等待请求的 IAP 错误帧'), '无 pending IAP 错误帧留痕');
+    assert.ok(html.includes('收到未匹配当前等待的 IAP 错误帧'), '未匹配 IAP 错误帧留痕');
+    const c = mkClient();
+    c.iapAndWait = async (board, cmd) => new Uint8Array([0x5a,0xa5,0,board,0x3e,cmd,0]);
+    c.iapNoWait = async () => { throw new Error('蓝牙写入失败（已断开），请重新连接车辆'); };
+    const stages = [];
+    await c.runTftOta(new Uint8Array(128), m => stages.push(m), () => {});
+    assert.ok(stages[stages.length - 1].includes('RESET 发送失败'), '完成文案保留 RESET 警告');
+    assert.ok(c.lastResetWarning.includes('RESET 发送失败'), 'RESET 警告存档供最终状态显示');
+  }
+  // 路3 并发：救砖代次/生成锁/自检读校准 busy/双击隔离/电流双闪停联动/原生桥去重/预览定时器
+  assert.ok(html.includes('rescueStarting') && html.includes('const gen=++rescueGen'),
+    '救砖准备期锁+代次令牌防双开双循环');
+  assert.ok(html.includes("$('btnRescueStart').disabled=rescueRunning||rescueStarting"),
+    '救砖 settle 前禁用开始');
+  assert.ok(html.includes('generateBusy=true; applyGlobalLock();')
+    && html.includes('正在刷写固件，不能同时下载固件')
+    && html.includes("if(otaInProgress&&title!=='写入固件') return;"),
+    '独立生成/下载锁+OTA 进度不被覆盖');
+  assert.ok(html.includes('不能左屏自检') && html.includes('不能读取油门校准'),
+    '自检/读校准 busy 守卫');
+  assert.ok(html.includes('minOkDelayMs:800') && html.includes('Date.now()-openedAt<minOkDelayMs'),
+    'doubleConfirm 双击间隔隔离');
+  assert.ok(html.includes("await stopWsLink('电流调节')")
+    && html.includes("await stopWsLink('实车双闪')"), '电流/双闪先停联动');
+  assert.ok(html.includes('charRegistry') && html.includes('deviceRegistry'),
+    '原生桥通知监听对象复用不只增不减');
+  assert.ok(html.includes('刷写期预览定时器停转'), '灯效预览定时器 OTA 停转');
+  assert.ok(html.includes('救砖扫描期同样申请屏幕常亮')
+    && html.includes('屏幕常亮申请失败：刷写期间'), 'WakeLock 救砖申请+失败明确提示');
+  // 路4 恢复：resumable/旧记录不污染/重连重试/横幅取消重现/救砖停止文案
+  assert.ok(html.includes('activeResume=null;') && html.includes('if(hadResume) clearResume(kind);'),
+    '无 sha 不写/不删旧续刷记录');
+  assert.ok(html.includes('(fw.sha&&!fw.custom)'), '救砖自定义固件不写续刷记录');
+  assert.ok(html.includes('自动重连 3 次未认证成功'), '自动续刷重连纳入预算重试');
+  assert.ok(html.includes('function dismissResume()') && html.includes('记录保留，重新连接车辆后会再次提示'),
+    '续刷横幅取消后重连重现');
+  {
+    x.saveResume({sn:'TESTSN12345678',kind:'TFT',sha:'abc',label:'x',percent:10,at:1});
+    x.dismissResume();
+    assert.equal(x.loadResume().sha, 'abc', '取消横幅保留续刷记录');
+    x.clearResume();
+    assert.equal(x.loadResume(), null, 'clearResume 真清记录');
+  }
+  assert.ok(html.includes('配对已停止（蓝牙已断开）') && html.includes('救砖已停止，未再刷入'),
+    '救砖停止不落入配对文案');
+  assert.ok(html.includes("e.code='BLE_DISCONNECTED'; e.resumable=true; throw e;"),
+    '无应答包断开带 resumable 进续刷');
+  console.log('mid-flash disconnect four-route audit assertions passed');
+}
+
+// 工坊生成后下载/刷入失效回归（2026-12-28）：全局锁快照恢复不得盖掉生成结果，
+// updateUi 统一重算工坊按钮；初号机/赤刃默认图不得串图；参数变更失效旧包
+assert.ok(html.includes('function wsRefreshActionButtons()'), '工坊按钮统一重算');
+assert.ok(html.includes("if(typeof wsRefreshActionButtons==='function') wsRefreshActionButtons();"),
+  'updateUi 重算工坊按钮（解锁/认证变化）');
+assert.ok(html.includes('if(workshopInited) wsSyncUi(true)'), '解锁后工坊控件重算');
+assert.ok(!html.includes('eva01_ref'), '初号机预览不再用手机截图');
+assert.ok(html.includes("el.id==='discOk') return 'leave'"), '声明按钮不被全局锁强制启用');
+assert.ok(html.includes('阈值同时进主题融合包与单独补丁包'), '氮气参数同时失效主题包');
+assert.ok(html.includes('电压修正进生成包，改了旧包失效'), '电压修正变更失效旧包');
+assert.ok(html.includes('let downloadBusy=false'), '下载防连点');
+assert.ok(html.includes('Promise.all([') && html.includes('wsLoadOverlay()'), '生成资产并行下载');
+console.log('workshop button/download regression assertions passed');
+
+// 全面检查回归（2026-12-28）：旧 DIS 候选下架、禁用包全槽位拦截、
+// 换车不复检、救砖 SN 显示、体检轮询恢复、工坊状态不被盖回
+assert.ok(!html.includes('opt13'), 'opt13 未经主人同意不得上网页目录');
+assert.ok(html.includes('if(REMOVED_TFT_SHA256.has(sha))'), '禁用固件不分槽位拦截');
+assert.ok(html.includes('这是目录里的 DIS/TFT 固件，不能当 MCU 刷入'), 'MCU 目录固件拦截');
+assert.ok(html.includes('车辆已变更，本次未写入，请重新读取电量参数'), 'BFG 写入复检车辆');
+assert.ok(html.includes('capSerial!==') && html.includes('mz3Serial!=='), '25/MZ3 开关绑车辆');
+assert.ok(html.includes('snOverride:sn'), '救砖确认显示目标 SN');
+assert.ok(html.includes('if(!await waitForBleIdle())'), '体检等蓝牙空闲');
+assert.ok(html.includes('healthBusy=false; releasePanelBusy(panelToken);'), '体检结束释放锁');
+assert.ok(html.includes('pairingActive'), '配对期可断开取消');
+assert.ok(html.includes('async function wsCompressWall'), '壁纸压缩异步让步');
+assert.ok(html.includes('customFileToken'), '自定义文件选择防竞态');
+console.log('full-page audit regression assertions passed');
+
+// 工坊全面排查回归（2026-12-28）：电压编码/融合解耦/组合矩阵/成品自检等
+{
+  const plain=new Uint8Array(1517364+4); plain.set([20,33,73,66],1517364);
+  assert.equal(x.wsApplyVoltDefault(plain,20),true,'电压正值签名命中');
+  assert.deepEqual([...plain.subarray(1517364,1517368)],[20,0x21,0,0xbf],'电压正值编码不错位');
+  plain.set([20,33,73,66],1517364); x.wsApplyVoltDefault(plain,0);
+  assert.deepEqual([...plain.subarray(1517364,1517368)],[0,0x21,0,0xbf],'电压归零真归零');
+  plain.set([20,33,73,66],1517364); x.wsApplyVoltDefault(plain,-20);
+  assert.deepEqual([...plain.subarray(1517364,1517368)],[20,0x21,73,66],'电压负值保留原指令尾');
+}
+assert.ok(html.includes('模板路径同样应用电压修正') && html.includes('不谎称已写入'), '模板电压修正+失败明示');
+assert.ok(html.includes('默认修正 −0.20 V，可在第 4 步归零'), '默认电压修正生成信息明示');
+assert.ok(html.includes('只看 checked，不用 disabled 推断') && !html.includes("$('wsNosWantNos').disabled||"), '融合 want 只看 checked');
+assert.ok(html.includes('勾选项与单独入口解耦'), '融合勾选可取消');
+assert.ok(html.includes('氮气双确认刷入：必须已认证 + 文件有效 + 至少勾一项'), '氮气刷入按钮条件');
+assert.ok(html.includes('result.applied=modes.slice()') && html.includes('未应用：'), '融合部分 noop 明示');
+assert.ok(html.includes('function wsComboError()') && html.includes('id="wsComboNote"'), '模式×NOS 组合前置校验+界面提示');
+assert.ok(html.includes('明日香无菜单非蓄能布局未验证'), '明日香无菜单非蓄能拦截');
+assert.ok(html.includes("theme!=='silver'") && html.includes('银灰无二级菜单'), '银灰无菜单禁用预览');
+assert.ok(html.includes('NbMenu 统一 5 项') && !html.includes('车辆设置清单'), 'NbMenu 五项统一');
+assert.ok(html.includes('用局部 theme，custom 初号机不吃透明度') && html.includes('0 不吞'), '透明度局部 theme+0 不吞');
+assert.ok(html.includes('该主题不支持底板透明度写入，滑杆已禁用'), '不支持主题禁用透明度滑杆');
+assert.ok(html.includes('color-mix(in srgb,var(--ws-primary) 68%,#000)'), '浅色生成按钮/步骤徽标压暗防白字白底');
+assert.ok(html.includes('.ws-tpl span{flex:1 1 100%;order:3}'), '320 模板清单不竖条');
+assert.ok(html.includes('拖壁纸不重置 NOS') && html.includes('选图不重置 NOS') && html.includes('重置保持 enabled、不重置 NOS'), 'NOS 模式不被静默重置');
+assert.ok(html.includes('恢复内置不看 sup.ok'), '快换恢复不看 sup.ok');
+assert.ok(html.includes('不会随快换发送'), '快换 RGB/透明度不发送提示');
+assert.ok(html.includes('0xbdf7:\'muted\''), 'RGB 菜单 muted 映射');
+assert.ok(html.includes('生成结束统一隐藏进度卡'), '进度卡生成后隐藏');
+assert.ok(html.includes('in-flight 去重'), '资产 in-flight 去重');
+assert.ok(html.includes('全局锁期间不预取'), '预取避开全局锁');
+assert.ok(html.includes('失败回滚标志，允许重试初始化'), 'initWorkshop 失败回滚');
+assert.ok(html.includes('Bluefy 分享兜底：一种 type 失败继续试下一种'), 'Bluefy 分享 continue 试下一种');
+assert.ok(html.includes('下载中禁用下载/刷入'), '下载中禁用下载/刷入');
+assert.ok(html.includes('选文件当刻失效旧包') && html.includes('加载中禁用生成/刷入'), '异步加载失效+禁用');
+assert.ok(html.includes('导入改参数后主题融合包失效'), '导入氮气失效融合包');
+assert.ok(html.includes('迟到结果已丢弃'), '生成代次校验丢弃迟到结果');
+assert.ok(html.includes('上限 20 MB') && html.includes('长边≤1024') && html.includes('上限 2 MB'), '大图/大文件上限+降采样');
+assert.ok(html.includes('function wsIntVal(') && html.includes('0~65535 整数'), '数值整数范围校验');
+assert.ok(!html.includes('id="wsSimSpeed"'), '模拟车速死控件已删');
+assert.ok(html.includes('手动定格不与回充打架') && html.includes('到 0 / 回满即停 rAF') && html.includes('锁定期不触发模拟'), 'NOS% 定格/停 rAF/锁定期');
+assert.ok(html.includes('模式说明/组合提示随模式更新'), '模式说明随模式更新');
+assert.ok(html.includes('function wsPaintRange('), '程序改滑杆刷填充条');
+assert.ok(html.includes('RGB 拖动 rAF 合并渲染'), 'RGB 拖动节流');
+assert.ok(html.includes('function wsVerifyFinalPackage(') && html.includes('成品自检失败'), '融合后成品自检');
+assert.ok(html.includes('纯色壁纸允许') && !html.includes('图片几乎纯色'), '纯色壁纸允许');
+assert.ok(html.includes('透明 PNG 先填预览衬底') && html.includes('GIF 壁纸只取首帧'), '透明衬底+GIF 首帧提示');
+assert.ok(html.includes('overlay 真生成，原厂 v341 为底'), 'wsInfo overlay 文案真生成');
+assert.ok(html.includes('function wsSyncThumbs()') && html.includes('缩略图与预览/生成默认图同源'), '缩略图同源');
+console.log('workshop full-audit regression assertions passed');
+
+// 电量校准页全面排查回归（2026-12-28）
+assert.equal(x.Bfg.resolveMode({profile:0x50,soc:80,capacity:0,disBattery:80,scannedCapacity:26000,scanRegister:0x0E}).mode,'compat','兼容扫描与期望一致+BFG SOC有效放行');
+assert.equal(x.Bfg.resolveMode({profile:0x50,soc:80,capacity:0,disBattery:80,scannedCapacity:10000,scanRegister:0x0E}).writeSupported,false,'扫描容量超容差不放行');
+assert.equal(x.Bfg.resolveMode({profile:0x50,soc:255,capacity:0,disBattery:80,scannedCapacity:26000,scanRegister:0x0E}).writeSupported,false,'BFG SOC255不放行');
+assert.equal(x.Bfg.resolveCapacity(26000,[[10000,10000,10000],[10000,10000,10000],[0,0,0],[26000,26000,26000],[0,0,0]]).register,0x1C,'resolveCapacity期望一致优先于互证');
+assert.equal(x.Bfg.formatVersion(0x05CA),'5.12.10','版本nibble 12不判异常');
+assert.ok(html.includes('function currentWriteGate(') && html.includes('不在闪骑放流适用清单内'), '电流车型门控');
+assert.ok(html.includes('检测失败清解锁状态') && html.includes('function clearCalibrationUi('), '断开/换车/检测失败清校准状态');
+assert.ok(html.includes('等满落盘窗口 ≥10 秒再报成功') && html.includes('回读超时继续等待不中止'), '0x92落盘窗口+回读超时容错');
+assert.ok(html.includes('写前复读比对') && html.includes('容量回读') && html.includes('重读参数失败'), 'Profile写前复读/容量判定/重读单独提示');
+assert.ok(html.includes('两段独立 try') && html.includes('体检入口同步置锁') && html.includes('function acquirePanelBusy('), '自动恢复独立try/体检同步锁/panel计数');
+assert.ok(html.includes('render 以 r.serial 为准') && html.includes('!bfgReady'), 'render serial为准/写入按钮条件');
+assert.ok(html.includes('全局开关，对所有车辆生效') && html.includes('autoRestoreCancel=true'), '自动恢复明示全局+进行中可取消');
+assert.ok(html.includes('timedConfirmToken') && html.includes('可见时长累计') && html.includes('onclick 复查'), 'timedConfirm令牌/可见时长/复查');
+assert.ok(html.includes('ACK 验 index') && html.includes('status/echo='), 'writeRegister ACK验index/status日志');
+assert.ok(html.includes('辅助量 optional 降级') && html.includes('单次读取超时跳过') && html.includes('optional 只吞超时'), 'optional降级/扫描跳过/只吞超时');
+assert.ok(html.includes('异常（'+'') || html.includes("r.soc>100?'异常"), 'SOC255异常显示');
+assert.ok(html.includes('r.vrla>15000'), '电压655异常显示');
+assert.ok(html.includes('48V 档为 24.5Ah') && html.includes('76V / 80Ah 等超档电池无合适档位'), '容量档标签/76V无档提示');
+assert.ok(html.includes('推算值不预选') && html.includes('未检测不显假 40A') && html.includes('下拉默认值不代表车辆档位'), '推算不预选/未检测假值/默认Profile误读');
+assert.ok(html.includes('function paintRangeEl(') && html.includes('.bfg-warn-danger') && html.includes('.bfg-auto-row'), '滑杆填充/警告色/320自动恢复行');
+assert.ok(html.includes('写入中禁 selects/开关') && html.includes('副标题')===false, '写入中禁控件');
+assert.ok(html.includes('id="autoRestoreNote"'), '自动恢复副标题随开关');
+console.log('bfg calibration full-audit regression assertions passed');
+
+// 全网页功能排查回归（2026-12-28，SW v95）
+assert.ok(html.includes('分段刷写，耗尽后自动重连续刷换新计数器'), 'TFT大包计数器分段续刷不预检拦截');
+assert.ok(html.includes('配对已生效，新密钥已保存'), '配对回帧后立即存钥');
+assert.ok(html.includes('throwIfFlashAbort(stage){'), 'TFT停止BEGIN/CRC/RESET前检查');
+assert.ok(html.includes('function resetPanelStateForVehicle('), '换车重置灯效域状态');
+assert.ok(html.includes('车辆已变更，本次操作已中止，未发送'), 'panel换车快照中止');
+assert.ok(html.includes('function isF2zLightingPackage('), 'F2z灯效包内容识别防改名绕过');
+assert.ok(html.includes('整包写入（含速度解锁'), '解速整包文案');
+assert.ok(html.includes('disclaimerOpen'), '声明打开状态供SW守卫');
+assert.ok(html.includes('手动密钥未保存，输入已保留'), '救砖手动密钥确认后落盘');
+console.log('full-site audit regression assertions passed');
+
+// gzip 传输长度误杀回归（2026-12-28，SW v96）：明日香原包 1791280，
+// GitHub Pages gzip 后 Content-Length 1791848，旧上限判定误杀几乎全部目录包。
+assert.ok(html.includes('Content-Length 是传输层（压缩后）长度') && html.includes('wireCap=rawCap?rawCap+Math.ceil(rawCap*0.01)+4096:0'), 'Content-Length留gzip膨胀余量不误杀');
+assert.ok(html.includes('got>rawCap') && html.includes('固件大小不符'), '解压后大小与SHA仍精确校验');
+console.log('gzip content-length regression assertions passed');
+
+// 全面排查修复回归（2026-12-28，SW v97）
+{
+  const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
+  assert.ok(sw.includes("ninebot-web-v118"), 'SW v118');
+  assert.ok(sw.includes('index precache failed, keep old SW'), 'index预缓存失败不skipWaiting');
+  assert.ok(sw.includes('ignoreSearch: isNavigate'), 'ignoreSearch只用于导航');
+  assert.ok(sw.includes("bustCache ? 'no-store' : 'no-cache'"), '?r=直通网络/revalidate no-cache');
+  assert.ok(sw.includes('网络超时且无缓存'), '无缓存导航总超时');
+  assert.ok(sw.includes('工坊资产网络优先'), '.enc网络优先');
+}
+assert.ok(html.includes('NB_SW_VERSION=118') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
+assert.ok(html.includes("addEventListener('pageshow',checkSwUpdate)") && html.includes("addEventListener('online',checkSwUpdate)"), 'SW可见/回前台/联网检查');
+assert.ok(html.includes('id="btnSwReload"') && html.includes('不会自动刷新'), 'SW横幅立即刷新不自动刷');
+assert.ok(!html.includes('btnSwDismiss') && !html.includes('暂不刷新') && !html.includes('ninebot-sw-dismissed') && html.includes("u.searchParams.set('r',Date.now())") && html.includes('v<=NB_SW_VERSION'), 'SW横幅无暂不刷新、刷新带?r=绕旧缓存、已是新版不误报');
+assert.ok(html.includes('首装不算更新'), 'hadSwController区分首装/更新');
+assert.ok(html.includes("fetch('sw.js',{cache:'no-store'})"), 'sw.js版本兜底比对');
+assert.ok(html.includes('id="btnUpdateDismiss"'), '版本横幅关闭钮');
+assert.ok(html.includes('换设备先断旧 GATT') && html.includes('ev.target!==this.rx'), '换设备断旧/通知校验来源');
+assert.ok(html.includes("e.code='IAP_DEVICE_REJECT'") && html.includes('不自动重连续刷'), '设备拒绝不续刷');
+assert.ok(html.includes("e.code==='IAP_DEVICE_REJECT'&&activeResume&&activeResume.kind===kind")
+  && html.includes("rec.kind!=='TFT'&&!(rec.percent>0)"),
+  '设备拒绝清续刷记录/DIS 0%旧记录不弹继续横幅');
+assert.ok(html.includes('固件下载停滞超时') && html.includes('服务器返回 HTTP'), '下载停滞/HTTP真因文案');
+assert.ok(html.includes('预载等待已放弃') && html.includes('准备期停止不断开已有连接'), '救砖预载停止/不断已有连接');
+assert.ok(html.includes("kind==='MCU'?8*1024*1024:16*1024*1024") && html.includes('file.size>16*1024*1024'), '自定义/救砖文件大小预检');
+assert.ok(html.includes('FLASH_ABORT_CRC_PASSED') && html.includes('续刷记录已清除'), 'CRC通过后停止文案');
+assert.ok(html.includes('认证失败且蓝牙已断开'), '救砖登录失败按连接选文案');
+assert.ok(html.includes('Math.min(100,Math.floor(got*100/total))'), '下载进度clamp');
+assert.ok(!html.includes('btnPeakPoll') && !html.includes('开始实时读取'), '实时读取入口已删');
+assert.ok(html.includes('只缓存 in-flight，不钉死旧补丁表') && html.includes('只缓存 in-flight，不钉死旧 overlay'), '工坊资产memoize只缓存inflight');
+assert.ok(html.includes('壁纸 LZPI 签名缺失') && !html.includes('[1489216,0x16b940]'), '成品自检签名必需+偏移去重');
+assert.ok(html.includes('电压修正编码不在位'), '成品自检电压编码');
+assert.ok(html.includes('当前浏览器不支持系统分享保存') && html.includes('已交系统处理'), 'Bluefy无share报失败/share文案');
+assert.ok(html.includes('wsCompressWall(wallImg,w,h,22160)') && html.includes('plain.fill(0,wallOff+48,0x171000)'), '模板生成预算22160清零到槽尾');
+assert.ok(html.includes('muted:wsRgb.primary') && html.includes('desc 按实际写入计数'), 'RGB muted同步/desc实际计数');
+assert.ok(html.includes('准星跟 RGB 副色') && html.includes('rgba(90,8,8,0.38)') && html.includes('预览为近似效果'), '预览生成一致/透明度近似注明');
+assert.ok(html.includes('末轮质心更新后再分配一次') && html.includes('best.mse===0'), 'kmeans末轮重分配/MSE0早退');
+assert.ok(html.includes('RGB 改色缩略图同步'), 'RGB改色缩略图更新');
+assert.ok(html.includes('回读越界') && html.includes('清解锁要求重检'), '电流回读越界重新锁定');
+assert.ok(html.includes('断开等真失败不吞') && html.includes('读取结果与当前车辆不符'), 'BFG扫描只吞超时/按渲染报完成');
+assert.ok(html.includes("actionLabel:'切换 25 显示修复'") && html.includes("confirmPanelProfile(client.identity.serial,'MZMIX2024','实车双闪')"), '25显示/双闪跨车型确认');
+assert.ok(html.includes('高字节异常，仪表电压未知、未预选'), '0x92高字节未知不预选');
+assert.ok(html.includes('换车复位下拉') && html.includes('换车复位灯效表单'), '换车残留清理');
+assert.ok(html.includes('当前功率 raw 无效，不显百分比') && html.includes('最后一项后断开/换车也算中断'), '体检峰值无效/断开不报完成');
+assert.ok(html.includes('点击时重读上次值'), '恢复电流按钮闭包不过期');
+assert.ok(html.includes('曾回读到目标值') && html.includes('落盘未确认（不是未接受）'), '0x92曾观测目标区分未确认');
+assert.ok(html.includes('bfgState.stale=true') && html.includes('!bfgState.stale'), '读取失败stale禁写');
+assert.ok(html.includes('function openTrueModal(') && html.includes('Escape'), '确认/赞赏真模态');
+assert.ok(html.includes('width:min(340px,100%)'), '赞赏图不溢出');
+assert.ok(html.includes('取消拖动恢复滑块位置'), '底栏拖动取消恢复');
+assert.ok(html.includes('.tabs button:disabled{opacity:.38'), '全局锁底栏禁用视觉区别');
+assert.ok(html.includes('>复制日志</button>') && !html.includes('最近500行') && html.includes('贴底才跟随'), '日志文案无最近500行/贴底跟随');
+assert.ok(html.includes("closest('#log,input,textarea,#sponsorImg,#sponsorImgBig')"), 'contextmenu豁免长按');
+assert.ok(!html.includes('html.app-mode #tab-bfg{flex:2.2'), 'app-mode校准键flex已删');
+assert.ok(html.includes("meta[name=\"theme-color\"]") && html.includes('当前浏览器不支持 Web Bluetooth'), 'theme-color同步/无蓝牙文案泛化');
+console.log('full-audit SW v97/v98 regression assertions passed');
+assert.ok(html.includes('灯效读取合并为一个按钮') && html.includes('灯效读取完成：')
+  && html.includes("actionLabel:'读取灯效'"), '灯效读取合并单按钮一次回填各区');
+console.log('lighting read merged-button assertions passed');
+assert.ok(!html.includes('makePoller') && !html.includes('togglePoller') && !html.includes('diagChart') && !html.includes('btnDiagPoll')
+  && html.includes('id="peakPreview"') && !html.includes('上方为网页模拟预览'), '删实时读取+功率爆闪预览说明句已删');
+console.log('realtime-read removal + peak preview assertions passed');
+
+// ---- MZ3 移植（3.11.1）：氮气帧/灯效生成/高级电流 ----
+assert.equal(x.bytesToHex(x.mz3NitroReadFrame(0x01,0x8A,2)),'5aa5023e01018a02','氮气读功能位帧');
+assert.equal(x.bytesToHex(x.mz3NitroReadFrame(0x01,0x84,2)),'5aa5023e01018402','氮气读CTL帧');
+assert.equal(x.bytesToHex(x.mz3NitroReadFrame(0x02,0x22,32)),'5aa5023e02012220','氮气读gear X1帧');
+assert.equal(x.bytesToHex(x.mz3NitroReadFrame(0x02,0x3A,32)),'5aa5023e02013a20','氮气读gear X2帧');
+assert.equal(x.bytesToHex(x.mz3NitroReadFrame(0x22,0x79,18)),'5aa5023e22017912','FL读18B帧');
+assert.equal(x.mz3NitroGearReg(1),0x22,'X1 gear reg'); assert.equal(x.mz3NitroGearReg(2),0x3A,'X2 gear reg');
+assert.equal(x.mz3NitroIsU16(0x01,0x84)(new Uint8Array([0x5A,0xA5,2,1,0x3E,4,0x84,0,0x20])),true,'CTL回帧判定');
+assert.equal(x.mz3NitroIsU16(0x01,0x84)(new Uint8Array([0x5A,0xA5,2,2,0x3E,4,0x84,0,0x20])),false,'CTL回帧错board拒绝');
+{
+  const gear=new Uint8Array(39); gear.set([0x5A,0xA5,0x20,2,0x3E,4,0x22]);
+  assert.equal(x.mz3NitroIsGear(0x22)(gear),true,'gear回帧判定');
+  assert.equal(x.mz3NitroIsGear(0x3A)(gear),false,'gear回帧错reg拒绝');
+}
+assert.equal(x.mz3SerialOk('4LDA1234567890'),true,'MZ3 SN门控4LDA');
+assert.equal(x.mz3SerialOk('4LDB1234567890'),true,'MZ3 SN门控4LDB');
+assert.equal(x.mz3SerialOk('0WDA1234567890'),false,'MZ3 SN门控拦截其他车型');
+assert.ok(html.includes("boardFrame(0x01,0x03,0x84"),'CTL写cmd03');
+assert.ok(html.includes("boardFrame(0x02,0x02,reg,next)"),'gear整块写cmd02');
+assert.ok(!html.includes('FL-APL')&&!html.includes('mz3NitroFl')&&!html.includes('boardFrame(0x22,0x06,0x79'),'FL-APL紫灯功能已删');
+assert.ok(html.includes('仅 MZ3 30 / 闪骑（SN 前缀 4LDA/4LDB）可写。') && !html.includes('每步写入后回读确认；仅限本人车辆、封闭赛道/授权场地。'),'MZ3氮气说明句已删、车型限制保留');
+assert.ok(html.includes('id="currentAdvanced"')&&html.includes('高级段 86–120A'),'电流高级段开关');
+assert.ok(html.includes('电流高级段强警告')&&html.includes('currentMaxA()'),'高级段强警告/上限判定');
+assert.ok(html.includes('id="btnMz3LiveStart"')&&html.includes('非实时放电电流'),'MZ3实时显示+电流标注');
+assert.ok(!html.includes('btnExportLogJson')&&!html.includes('btnExportLogTxt')&&!html.includes('logExportPassword')&&!html.includes('bleRawFrames')&&!html.includes('recordBleFrame')&&!html.includes('exportBleLog')&&!html.includes('导出原始帧'),'原始帧导出功能已删');
+assert.ok(html.includes("$('mz3Card').style.display=(fwSeg==='DIS'&&profile==='MZ3 30')?'block':'none'"),'MZ3区仅DIS段MZ3方案显示');
+// 灯效配置值与生成全校验（底包从仓库 .b64 资产解码，独立核对）
+{
+  const vals=x.mz3LightConfigVals({breathing:true,color1:0x0000ff,color2:0x87cefa,color3:0xfa00d9});
+  assert.equal(vals.length,20,'F2ZL配置20个u32');
+  assert.equal(vals[0],0x4C5A3246,'F2ZL magic'); assert.equal(vals[1],1,'F2ZL版本1');
+  assert.equal(vals[8],3,'nitro_source=3'); assert.equal(vals[9],1,'triggerType=1');
+  assert.equal(vals[11],90,'peakPercent=90'); assert.equal(vals[13],5000,'minSpeed=5000');
+  const {readFileSync}=await import('node:fs');
+  const b64=readFileSync(new URL('../firmware/MZ3_30_DIS_lighting_v1_BASE.bin.b64',import.meta.url),'utf8');
+  const base=new Uint8Array(Buffer.from(b64.replace(/\s/g,''),'base64'));
+  assert.equal(base.length,420128,'MZ3灯效底包大小');
+  const {createHash}=await import('node:crypto');
+  assert.equal(createHash('sha256').update(base).digest('hex'),x.MZ3_LIGHT_BASE.sha,'MZ3灯效底包SHA');
+  const enc=x.mz3LightGenerateFromBase(base,{breathing:true,color1:0x0000ff,color2:0x87cefa,color3:0xfa00d9});
+  assert.equal(enc.length,420128,'生成包大小');
+  const plain=new Uint8Array(x.wsTeaDecrypt(enc));
+  const dv=new DataView(plain.buffer);
+  assert.equal(new TextDecoder().decode(plain.subarray(0,12)),'RAW 95PROVC1','生成包RAW标识');
+  assert.equal(dv.getUint32(0x10,true),x.wsCrc32(plain.subarray(1024,1024+dv.getUint32(0x0c,true))),'生成包CRC@0x10');
+  for(let i=0;i<20;i++) assert.equal(dv.getUint32(418100+i*4,true),vals[i]>>>0,'生成包配置['+i+']');
+  for(const [off,locked] of x.MZ3_SPEED_PATCH) assert.equal(plain[off],locked,'速度补丁锁定@'+off);
+  assert.throws(()=>x.mz3LightGenerateFromBase(new Uint8Array(10),{breathing:true,color1:0,color2:0,color3:0}),/大小不匹配/,'底包大小拦截');
+}
+console.log('mz3 port assertions passed');
+
+// 工坊画质优化回归（2026-12-28，SW v114）：生成预算22-30KB，快换保持最高
+assert.ok(html.includes('function wsLzoEncodeOptimal(src,chain)'), 'DP最优解析编码器在');
+assert.ok(html.includes('wsLzoEncodeOptimal(r.raw,128)'), '近预算档DP两段式重编码');
+assert.ok(html.includes('RGB565 舍入代替截断'), '565舍入');
+assert.ok(html.includes("initMode==='sse'"), '调色板SSE双初值');
+assert.ok(html.includes('iter<12'), 'k-means上限12轮早停');
+assert.ok(html.includes('高斯 sigma'), '高斯柔化候选');
+assert.ok(html.includes('[8,5,4,3]'), '色阶档删冗余7/6');
+assert.ok(html.includes('wsCompressWall(img,w,h,22128)') && html.includes('wsCompressWall(wallImg,w,h,22160)') && html.includes('const budget=cfg.mode===1?22160:30298;') && !html.includes('14080'), '生成预算22-30KB、快换保持最高22128');
+console.log('workshop quality regression assertions passed');
