@@ -12,7 +12,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'ninebot-web-v120';
+const CACHE_NAME = 'ninebot-web-v121';
 const CACHE_PREFIX = 'ninebot-web-';
 
 // 预缓存：两个页面 + manifest + 图标（相对路径，兼容 GitHub Pages 子路径部署）
@@ -123,12 +123,16 @@ self.addEventListener('fetch', (event) => {
     // ignoreSearch 只用于导航；资产精确匹配，?r= 不命中旧缓存
     const cached = bustCache ? null : await cache.match(request, { ignoreSearch: isNavigate });
 
-    // 页面导航：网络优先等新版（2026-12-25 固件页改版后旧缓存顶掉新版，
-    // 700ms 竞速先给缓存会让主人看到没变化），网络失败才回退缓存。
+    // 页面导航：有缓存时只等网络 400ms（2026-12-31 主人报再次打开慢：
+    // 原网络优先等满下载/2.5 秒才给页面，github.io 校验慢就干等；
+    // 解密实测仅几十毫秒，不是瓶颈）。400ms 内拿到新版直接用新版；
+    // 超时先给缓存秒开，迟到新版写缓存并通知页面出「立即刷新」横幅。
+    // 无缓存仍等网络（2.5 秒竞速后走总超时逻辑）。?r= 不命中缓存、直通网络。
     // 静态资源缓存优先 + 后台更新。
     if (isNavigate) {
       let timedOut = false;
-      const fresh = await Promise.race([networkPromise, new Promise(r=>setTimeout(()=>{ timedOut = true; r(null); },2500))]);
+      const raceMs = cached ? 400 : 2500;
+      const fresh = await Promise.race([networkPromise, new Promise(r=>setTimeout(()=>{ timedOut = true; r(null); },raceMs))]);
       if (fresh && fresh.ok) return fresh;
       if (cached) {
         // 先给旧缓存（超时）或网络回非 ok：都回退缓存，不把错误页给用户。
