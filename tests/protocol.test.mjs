@@ -970,6 +970,10 @@ assert.ok(rawHtml.includes('id="discOk" type="button" disabled'),'继续按钮�
 assert.ok(html.includes('const deadline=Date.now()+5000;'),'浏览5秒倒计时');
 assert.ok(html.includes('showEntryDisclaimer();'),'解锁后/已解锁进站显示声明');
 assert.ok(html.includes("ok.textContent='我已知晓并继续';"),'倒计时结束可进入');
+assert.ok(html.includes("classList.add('nb-entry-gate')") && rawHtml.includes('html.nb-entry-gate body::before'), '首帧遮罩head先挂类+CSS整页盖住，刷新不先露主页');
+assert.ok(rawHtml.includes('<div id="disclaimer" class="open"'), '声明弹层默认open，解析到即显示不等主脚本');
+assert.ok(html.includes("(function init(){\n  showEntryDisclaimer();"), 'init最先弹声明倒计时');
+assert.ok(html.includes("classList.remove('nb-entry-gate')"), '声明关闭摘首帧遮罩');
 console.log('entry disclaimer assertions passed');
 
 // 丝滑玻璃 v5（2026-12-25 主人：不够丝滑 + 底栏丝滑玻璃 + 删为爱发电悬浮）
@@ -2008,14 +2012,14 @@ console.log('gzip content-length regression assertions passed');
 // 全面排查修复回归（2026-12-28，SW v97）
 {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("ninebot-web-v119"), 'SW v119');
+  assert.ok(sw.includes("ninebot-web-v120"), 'SW v120');
   assert.ok(sw.includes('index precache failed, keep old SW'), 'index预缓存失败不skipWaiting');
   assert.ok(sw.includes('ignoreSearch: isNavigate'), 'ignoreSearch只用于导航');
   assert.ok(sw.includes("bustCache ? 'no-store' : 'no-cache'"), '?r=直通网络/revalidate no-cache');
   assert.ok(sw.includes('网络超时且无缓存'), '无缓存导航总超时');
   assert.ok(sw.includes('工坊资产网络优先'), '.enc网络优先');
 }
-assert.ok(html.includes('NB_SW_VERSION=119') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
+assert.ok(html.includes('NB_SW_VERSION=120') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
 assert.ok(html.includes("addEventListener('pageshow',checkSwUpdate)") && html.includes("addEventListener('online',checkSwUpdate)"), 'SW可见/回前台/联网检查');
 assert.ok(html.includes('id="btnSwReload"') && html.includes('不会自动刷新'), 'SW横幅立即刷新不自动刷');
 assert.ok(!html.includes('btnSwDismiss') && !html.includes('暂不刷新') && !html.includes('ninebot-sw-dismissed') && html.includes("u.searchParams.set('r',Date.now())") && html.includes('v<=NB_SW_VERSION'), 'SW横幅无暂不刷新、刷新带?r=绕旧缓存、已是新版不误报');
