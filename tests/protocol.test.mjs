@@ -800,6 +800,7 @@ assert.ok(rawHtml.includes('<span>校准</span>'), '底栏短标签校准');
 console.log('preview align assertions passed');
 assert.ok(rawHtml.includes('作者抖音：<a href="https://v.douyin.com/EdCBURpiABE/"'), '关于区作者抖音链接');
 assert.ok(rawHtml.includes('>屋顶拾荒人</a>'), '作者抖音名字可点击');
+assert.ok(!rawHtml.includes('项目仓库：') && !rawHtml.includes('github.com/xiaojian1020/ninebot-web'), '关于区项目仓库行已删（2026-12-31 主人要求）');
 console.log('douyin assertions passed');
 // 打开速度优化：工坊懒初始化、上游/SW 延后、赞赏码瘦身
 assert.ok(html.includes('function ensureWorkshop()'), '工坊懒初始化');
@@ -2007,14 +2008,14 @@ console.log('gzip content-length regression assertions passed');
 // 全面排查修复回归（2026-12-28，SW v97）
 {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("ninebot-web-v118"), 'SW v118');
+  assert.ok(sw.includes("ninebot-web-v119"), 'SW v119');
   assert.ok(sw.includes('index precache failed, keep old SW'), 'index预缓存失败不skipWaiting');
   assert.ok(sw.includes('ignoreSearch: isNavigate'), 'ignoreSearch只用于导航');
   assert.ok(sw.includes("bustCache ? 'no-store' : 'no-cache'"), '?r=直通网络/revalidate no-cache');
   assert.ok(sw.includes('网络超时且无缓存'), '无缓存导航总超时');
   assert.ok(sw.includes('工坊资产网络优先'), '.enc网络优先');
 }
-assert.ok(html.includes('NB_SW_VERSION=118') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
+assert.ok(html.includes('NB_SW_VERSION=119') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
 assert.ok(html.includes("addEventListener('pageshow',checkSwUpdate)") && html.includes("addEventListener('online',checkSwUpdate)"), 'SW可见/回前台/联网检查');
 assert.ok(html.includes('id="btnSwReload"') && html.includes('不会自动刷新'), 'SW横幅立即刷新不自动刷');
 assert.ok(!html.includes('btnSwDismiss') && !html.includes('暂不刷新') && !html.includes('ninebot-sw-dismissed') && html.includes("u.searchParams.set('r',Date.now())") && html.includes('v<=NB_SW_VERSION'), 'SW横幅无暂不刷新、刷新带?r=绕旧缓存、已是新版不误报');
