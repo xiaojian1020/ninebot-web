@@ -2012,7 +2012,7 @@ console.log('gzip content-length regression assertions passed');
 // 全面排查修复回归（2026-12-28，SW v97）
 {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("ninebot-web-v123"), 'SW v123');
+  assert.ok(sw.includes("ninebot-web-v124"), 'SW v123');
   assert.ok(sw.includes('index precache failed, keep old SW'), 'index预缓存失败不skipWaiting');
   assert.ok(sw.includes('ignoreSearch: isNavigate'), 'ignoreSearch只用于导航');
   assert.ok(sw.includes("bustCache ? 'no-store' : 'no-cache'"), '?r=直通网络/revalidate no-cache');
@@ -2031,14 +2031,18 @@ assert.ok(html.includes("reconnected==='mismatch'") && html.includes('重连后�
   '重连SN不一致不刷TFT清pending');
 assert.ok(html.includes('自动重连多次未成功，TFT 未刷') && html.includes('只续刷 TFT，不会重刷 DIS'),
   '自动重连失败落手动续刷');
-assert.ok(html.includes('请整车关机、等 60 秒、再开机') && html.includes('待续包只在内存，刷新就没了'),
-  'DIS后引导关机60秒倒计时');
+assert.ok(html.includes('车辆正在自动重启。等仪表开机完成，不要关机')
+  && html.includes('sawDisconnect') && html.includes('现在整车关机、等 60 秒')
+  && html.includes('待续包只在内存，刷新就没了'),
+  'DIS后三段引导:等自动重启开机完成→关机60秒→开机重连');
+assert.ok(html.includes('先等仪表开机完成，再整车关机等 60 秒、开机'),
+  '兜底文案同步等开机→关机60秒→开机顺序');
 assert.ok(html.includes("rej.stage==='TFT IAP BEGIN'&&rej.status===6") && html.includes('[20,40,60][attempt]')
   && html.includes('TFT 忙（status=6），等待后自动重试'),
   'TFT BEGIN status=6等待递增重试');
 assert.ok(html.includes('lastIapReject={stage,status:resp[6]'),
   'IAP拒绝记录stage/status供判别');
-assert.ok(html.includes('NB_SW_VERSION=123') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
+assert.ok(html.includes('NB_SW_VERSION=124') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
 assert.ok(html.includes("addEventListener('pageshow',checkSwUpdate)") && html.includes("addEventListener('online',checkSwUpdate)"), 'SW可见/回前台/联网检查');
 assert.ok(html.includes('id="btnSwReload"') && html.includes('不会自动刷新'), 'SW横幅立即刷新不自动刷');
 assert.ok(!html.includes('btnSwDismiss') && !html.includes('暂不刷新') && !html.includes('ninebot-sw-dismissed') && html.includes("u.searchParams.set('r',Date.now())") && html.includes('v<=NB_SW_VERSION'), 'SW横幅无暂不刷新、刷新带?r=绕旧缓存、已是新版不误报');
