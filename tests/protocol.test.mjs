@@ -530,7 +530,7 @@ assert.ok(x.mcuFirmwareIssue('a.nb', 100000), 'MCU 拦截 .nb');
 assert.ok(x.mcuFirmwareIssue('a.bin', 100), 'MCU 拦截过小');
 assert.ok(x.mcuFirmwareIssue('a.bin', 9*1024*1024), 'MCU 拦截超过 8MB');
 assert.equal(x.mcuFirmwareIssue('a.bin', 100000), null, 'MCU 正常文件放行');
-assert.ok(html.includes('v2.9.5') && html.includes('versionCode>86'), 'v2.9.5 版本');
+assert.ok(html.includes('v2.9.5') && html.includes('versionCode>87'), 'v2.9.5 版本');
 assert.ok(html.includes('3fe2124b494fe8e9a001c9b6fc512995f04c1e97057f73c4704e0db46cd1bed0'), 'MZMIX2024 新 TFT sha');
 assert.ok(html.includes('f2zLightingCard') && html.includes('F2Z_110MAX_DIS_2401_lighting_base.bin'), 'F2z110Max 灯效生成');
 assert.ok(html.includes("'page-firmware':['fwCard','lightingCard','f2zLightingCard','mz3Card','customFwCard']"), 'F2z 灯效卡片在固件页清单内（漏登记会留在页面外不显示）');
@@ -2012,7 +2012,7 @@ console.log('gzip content-length regression assertions passed');
 // 全面排查修复回归（2026-12-28，SW v97）
 {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("ninebot-web-v125"), 'SW v123');
+  assert.ok(sw.includes("ninebot-web-v126"), 'SW v123');
   assert.ok(sw.includes('index precache failed, keep old SW'), 'index预缓存失败不skipWaiting');
   assert.ok(sw.includes('ignoreSearch: isNavigate'), 'ignoreSearch只用于导航');
   assert.ok(sw.includes("bustCache ? 'no-store' : 'no-cache'"), '?r=直通网络/revalidate no-cache');
@@ -2044,7 +2044,7 @@ assert.ok(html.includes("rej.stage==='TFT IAP BEGIN'&&rej.status===6") && html.i
   'TFT BEGIN status=6等待递增重试');
 assert.ok(html.includes('lastIapReject={stage,status:resp[6]'),
   'IAP拒绝记录stage/status供判别');
-assert.ok(html.includes('NB_SW_VERSION=125') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
+assert.ok(html.includes('NB_SW_VERSION=126') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
 assert.ok(html.includes("addEventListener('pageshow',checkSwUpdate)") && html.includes("addEventListener('online',checkSwUpdate)"), 'SW可见/回前台/联网检查');
 assert.ok(html.includes('id="btnSwReload"') && html.includes('不会自动刷新'), 'SW横幅立即刷新不自动刷');
 assert.ok(!html.includes('btnSwDismiss') && !html.includes('暂不刷新') && !html.includes('ninebot-sw-dismissed') && html.includes("u.searchParams.set('r',Date.now())") && html.includes('v<=NB_SW_VERSION'), 'SW横幅无暂不刷新、刷新带?r=绕旧缓存、已是新版不误报');
