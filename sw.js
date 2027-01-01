@@ -12,7 +12,7 @@
 
 'use strict';
 
-const CACHE_NAME = 'ninebot-web-v127';
+const CACHE_NAME = 'ninebot-web-v128';
 const CACHE_PREFIX = 'ninebot-web-';
 
 // 预缓存：两个页面 + manifest + 图标（相对路径，兼容 GitHub Pages 子路径部署）
@@ -76,6 +76,13 @@ self.addEventListener('fetch', (event) => {
   // 跨域请求不拦截、不缓存（固件若走外部 CDN 也在此放行）
   if (url.origin !== self.location.origin) return;
 
+  // sw.js 纯网络不缓存：页面靠拉 sw.js 比对版本出更新横幅，
+  // 若被 SW 缓存喂旧版文本，版本比对永远相等、横幅永远不出现（2027-01-01 实车教训）
+  if (/\/sw\.js$/.test(url.pathname)) {
+    event.respondWith(fetch(request, { cache: 'no-store' }));
+    return;
+  }
+
   // 模拟器页纯网络：避免旧缓存让上传修复不生效
   if (/\/simulator-single(\.html)?$/.test(url.pathname)) {
     event.respondWith(fetch(request));
@@ -123,15 +130,15 @@ self.addEventListener('fetch', (event) => {
     // ignoreSearch 只用于导航；资产精确匹配，?r= 不命中旧缓存
     const cached = bustCache ? null : await cache.match(request, { ignoreSearch: isNavigate });
 
-    // 页面导航：有缓存时只等网络 400ms（2026-12-31 主人报再次打开慢：
+    // 页面导航：有缓存时只等网络 800ms（2026-12-31 主人报再次打开慢：
     // 原网络优先等满下载/2.5 秒才给页面，github.io 校验慢就干等；
-    // 解密实测仅几十毫秒，不是瓶颈）。400ms 内拿到新版直接用新版；
+    // 解密实测仅几十毫秒，不是瓶颈）。800ms 内拿到新版直接用新版（400ms 时 github.io 校验常超时、新版迟迟不生效，2027-01-01 实车教训）；
     // 超时先给缓存秒开，迟到新版写缓存并通知页面出「立即刷新」横幅。
     // 无缓存仍等网络（2.5 秒竞速后走总超时逻辑）。?r= 不命中缓存、直通网络。
     // 静态资源缓存优先 + 后台更新。
     if (isNavigate) {
       let timedOut = false;
-      const raceMs = cached ? 400 : 2500;
+      const raceMs = cached ? 800 : 2500;
       const fresh = await Promise.race([networkPromise, new Promise(r=>setTimeout(()=>{ timedOut = true; r(null); },raceMs))]);
       if (fresh && fresh.ok) return fresh;
       if (cached) {

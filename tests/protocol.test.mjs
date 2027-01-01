@@ -2012,13 +2012,14 @@ console.log('gzip content-length regression assertions passed');
 // 全面排查修复回归（2026-12-28，SW v97）
 {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("ninebot-web-v127"), 'SW v123');
+  assert.ok(sw.includes("ninebot-web-v128"), 'SW v128');
   assert.ok(sw.includes('index precache failed, keep old SW'), 'index预缓存失败不skipWaiting');
   assert.ok(sw.includes('ignoreSearch: isNavigate'), 'ignoreSearch只用于导航');
   assert.ok(sw.includes("bustCache ? 'no-store' : 'no-cache'"), '?r=直通网络/revalidate no-cache');
   assert.ok(sw.includes('网络超时且无缓存'), '无缓存导航总超时');
   assert.ok(sw.includes('工坊资产网络优先'), '.enc网络优先');
-  assert.ok(sw.includes('const raceMs = cached ? 400 : 2500'), '导航有缓存只等网络400ms秒开，迟到新版走横幅');
+  assert.ok(sw.includes('const raceMs = cached ? 800 : 2500'), '导航有缓存等网络800ms，迟到新版走横幅');
+  assert.ok(sw.includes('sw.js 纯网络不缓存'), 'sw.js不进缓存防版本比对被旧文本喂死');
 }
 assert.ok(html.includes('AUTH_FW_ENABLED=true') && html.includes("AUTH_FW_API_BASE='https://ninebot-auth.pages.dev'"), '刹车倒车双闪一键25包已开启且指向正式服务端');
 assert.ok(!html.includes('REPLACE-WITH-CLOUDFLARE-WORKER'), '授权服务端无占位地址');
@@ -2045,12 +2046,12 @@ assert.ok(html.includes("rej.stage==='TFT IAP BEGIN'&&rej.status===6") && html.i
   'TFT BEGIN status=6等待递增重试');
 assert.ok(html.includes('lastIapReject={stage,status:resp[6]'),
   'IAP拒绝记录stage/status供判别');
-assert.ok(html.includes('NB_SW_VERSION=127') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
+assert.ok(html.includes('NB_SW_VERSION=128') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
 assert.ok(html.includes("addEventListener('pageshow',checkSwUpdate)") && html.includes("addEventListener('online',checkSwUpdate)"), 'SW可见/回前台/联网检查');
 assert.ok(html.includes('id="btnSwReload"') && html.includes('不会自动刷新'), 'SW横幅立即刷新不自动刷');
 assert.ok(!html.includes('btnSwDismiss') && !html.includes('暂不刷新') && !html.includes('ninebot-sw-dismissed') && html.includes("u.searchParams.set('r',Date.now())") && html.includes('v<=NB_SW_VERSION'), 'SW横幅无暂不刷新、刷新带?r=绕旧缓存、已是新版不误报');
 assert.ok(html.includes('首装不算更新'), 'hadSwController区分首装/更新');
-assert.ok(html.includes("fetch('sw.js',{cache:'no-store'})"), 'sw.js版本兜底比对');
+assert.ok(html.includes("fetch('sw.js?r='+Date.now(),{cache:'no-store'})"), 'sw.js版本兜底比对带?r=绕缓存');
 assert.ok(html.includes('id="btnUpdateDismiss"'), '版本横幅关闭钮');
 assert.ok(html.includes('换设备先断旧 GATT') && html.includes('ev.target!==this.rx'), '换设备断旧/通知校验来源');
 assert.ok(html.includes("e.code='IAP_DEVICE_REJECT'") && html.includes('不自动重连续刷'), '设备拒绝不续刷');
