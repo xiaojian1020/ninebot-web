@@ -2028,7 +2028,7 @@ console.log('gzip content-length regression assertions passed');
 // 全面排查修复回归（2026-12-28，SW v97）
 {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("ninebot-web-v133"), 'SW v133');
+  assert.ok(sw.includes("ninebot-web-v134"), 'SW v134');
   assert.ok(sw.includes('index precache failed, keep old SW'), 'index预缓存失败不skipWaiting');
   assert.ok(sw.includes('ignoreSearch: isNavigate'), 'ignoreSearch只用于导航');
   assert.ok(sw.includes("bustCache ? 'no-store' : 'no-cache'"), '?r=直通网络/revalidate no-cache');
@@ -2063,7 +2063,7 @@ assert.ok(html.includes("rej.stage==='TFT IAP BEGIN'&&rej.status===6") && html.i
   'TFT BEGIN status=6等待递增重试');
 assert.ok(html.includes('lastIapReject={stage,status:resp[6]'),
   'IAP拒绝记录stage/status供判别');
-assert.ok(html.includes('NB_SW_VERSION=132') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
+assert.ok(html.includes('NB_SW_VERSION=134') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
 assert.ok(html.includes("addEventListener('pageshow',checkSwUpdate)") && html.includes("addEventListener('online',checkSwUpdate)"), 'SW可见/回前台/联网检查');
 assert.ok(html.includes('id="btnSwReload"') && html.includes('不会自动刷新'), 'SW横幅立即刷新不自动刷');
 assert.ok(!html.includes('btnSwDismiss') && !html.includes('暂不刷新') && !html.includes('ninebot-sw-dismissed') && html.includes("u.searchParams.set('r',Date.now())") && html.includes('v<=NB_SW_VERSION'), 'SW横幅无暂不刷新、刷新带?r=绕旧缓存、已是新版不误报');
@@ -2225,7 +2225,7 @@ assert.equal(x.dualCompBudget(), 22052, '双图压缩预算 22184-32-4-96');
   assert.equal(x.dualChoosePair([mk(30000,1,'h')],[mk(30000,1,'m')],22052),null,'无组合时返回 null 走柔化档');
 }
 assert.ok(html.includes("D.magic+'?!'") && html.includes("D.magic+'ST'")
-  && html.includes('dualRequest(D.cmd.begin,5,header,11)')
-  && html.includes('dualRequest(D.cmd.data,i%win,chunk,4)')
-  && html.includes('dualRequest(D.cmd.finish,0,new Uint8Array(0),0)'), '双图探活/状态/BEGIN/DATA/FINISH 同快换路');
+  && html.includes("dualRequest(D.cmd.begin,5,header,11,'BEGIN118')")
+  && html.includes("dualRequest(D.cmd.data,i%win,chunk,4,'DATA119包'+i)")
+  && html.includes("dualRequest(D.cmd.finish,0,new Uint8Array(0),0,'FINISH120')"), '双图探活/状态/BEGIN/DATA/FINISH 同快换路');
 console.log('dual-wall assertions passed');
