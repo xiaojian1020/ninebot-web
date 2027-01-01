@@ -2012,7 +2012,7 @@ console.log('gzip content-length regression assertions passed');
 // 全面排查修复回归（2026-12-28，SW v97）
 {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("ninebot-web-v126"), 'SW v123');
+  assert.ok(sw.includes("ninebot-web-v127"), 'SW v123');
   assert.ok(sw.includes('index precache failed, keep old SW'), 'index预缓存失败不skipWaiting');
   assert.ok(sw.includes('ignoreSearch: isNavigate'), 'ignoreSearch只用于导航');
   assert.ok(sw.includes("bustCache ? 'no-store' : 'no-cache'"), '?r=直通网络/revalidate no-cache');
@@ -2024,6 +2024,7 @@ assert.ok(html.includes('AUTH_FW_ENABLED=true') && html.includes("AUTH_FW_API_BA
 assert.ok(!html.includes('REPLACE-WITH-CLOUDFLARE-WORKER'), '授权服务端无占位地址');
 assert.ok(html.includes("label:'刹车倒车双闪一键25包'"), '条目新名刹车倒车双闪一键25包');
 assert.ok(!html.includes('24mzmix收费包'), '旧条目名不再出现');
+assert.ok(html.includes('items.unshift(AUTH_FW_ITEM)'), '授权条目置顶DIS/TFT列表');
 // 成套刷 DIS 重启断蓝牙自动重连（2027-01-01，SW v123）：等重启断开后
 // doConnect(true, device) 自动重连认证、SN 核对一致才刷 TFT，失败落 pending
 assert.ok(html.includes('authFwReconnectAfterDis') && html.includes('正在自动重连')
@@ -2044,7 +2045,7 @@ assert.ok(html.includes("rej.stage==='TFT IAP BEGIN'&&rej.status===6") && html.i
   'TFT BEGIN status=6等待递增重试');
 assert.ok(html.includes('lastIapReject={stage,status:resp[6]'),
   'IAP拒绝记录stage/status供判别');
-assert.ok(html.includes('NB_SW_VERSION=126') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
+assert.ok(html.includes('NB_SW_VERSION=127') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
 assert.ok(html.includes("addEventListener('pageshow',checkSwUpdate)") && html.includes("addEventListener('online',checkSwUpdate)"), 'SW可见/回前台/联网检查');
 assert.ok(html.includes('id="btnSwReload"') && html.includes('不会自动刷新'), 'SW横幅立即刷新不自动刷');
 assert.ok(!html.includes('btnSwDismiss') && !html.includes('暂不刷新') && !html.includes('ninebot-sw-dismissed') && html.includes("u.searchParams.set('r',Date.now())") && html.includes('v<=NB_SW_VERSION'), 'SW横幅无暂不刷新、刷新带?r=绕旧缓存、已是新版不误报');
