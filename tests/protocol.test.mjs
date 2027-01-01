@@ -405,7 +405,7 @@ assert.equal(v16.file, 'DIS_MZMIX24_v16_menu_blueEncrypt.bin', 'v16 档位联动
 assert.equal(v16.sha, '1e0b278cfedb92f3fead67724356ae91ec49d590ce4b370ae2f4563a67ce9654', 'v16 档位联动版 SHA');
 assert.equal(v16.size, 392968, 'v16 档位联动版大小');
 assert.equal(v16.b64, 1, 'v16 档位联动版 base64 资产');
-assert.ok(v16.sub.includes('无超速提醒'), 'v16 明示无超速提醒');
+assert.ok(!v16.sub.includes('无超速提醒') && !x.PROFILES['MZMIX2024'].note.includes('无超速提醒'), 'v16 文案不含无超速提醒');
 const v20 = x.PROFILES['MZMIX2024'].items.find(i => i.label === 'TFT · v20.0 档位联动版');
 assert.ok(v20, '24 MZMIX v20.0 档位联动版条目');
 assert.equal(v20.kind, 'TFT', 'v20.0 档位联动版 TFT');
@@ -2028,7 +2028,7 @@ console.log('gzip content-length regression assertions passed');
 // 全面排查修复回归（2026-12-28，SW v97）
 {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("ninebot-web-v130"), 'SW v130');
+  assert.ok(sw.includes("ninebot-web-v131"), 'SW v131');
   assert.ok(sw.includes('index precache failed, keep old SW'), 'index预缓存失败不skipWaiting');
   assert.ok(sw.includes('ignoreSearch: isNavigate'), 'ignoreSearch只用于导航');
   assert.ok(sw.includes("bustCache ? 'no-store' : 'no-cache'"), '?r=直通网络/revalidate no-cache');
@@ -2063,7 +2063,7 @@ assert.ok(html.includes("rej.stage==='TFT IAP BEGIN'&&rej.status===6") && html.i
   'TFT BEGIN status=6等待递增重试');
 assert.ok(html.includes('lastIapReject={stage,status:resp[6]'),
   'IAP拒绝记录stage/status供判别');
-assert.ok(html.includes('NB_SW_VERSION=130') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
+assert.ok(html.includes('NB_SW_VERSION=131') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
 assert.ok(html.includes("addEventListener('pageshow',checkSwUpdate)") && html.includes("addEventListener('online',checkSwUpdate)"), 'SW可见/回前台/联网检查');
 assert.ok(html.includes('id="btnSwReload"') && html.includes('不会自动刷新'), 'SW横幅立即刷新不自动刷');
 assert.ok(!html.includes('btnSwDismiss') && !html.includes('暂不刷新') && !html.includes('ninebot-sw-dismissed') && html.includes("u.searchParams.set('r',Date.now())") && html.includes('v<=NB_SW_VERSION'), 'SW横幅无暂不刷新、刷新带?r=绕旧缓存、已是新版不误报');
