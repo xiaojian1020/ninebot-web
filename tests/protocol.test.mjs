@@ -377,7 +377,7 @@ assert.equal(x.Bfg.resolveMode({
 const profiles = Object.keys(x.PROFILES);
 const items = profiles.flatMap(p => x.PROFILES[p].items);
 assert.equal(profiles.length, 15, '方案数量');
-assert.equal(items.length, 45, '固件数量'); // 含主题包/二级菜单三包；修复巅值0.4kw上限与群友包已下线
+assert.equal(items.length, 47, '固件数量'); // 含主题包/二级菜单三包；修复巅值0.4kw上限与群友包已下线
 assert.ok(!items.some(i => i.label === 'DIS · 修复巅值0.4kw上限' || i.sub === '修复巅值0.4kw上限版本' || i.sha === 'd7befe070d3cfcacbcff3d42495fd66624d4e48f94a3383d67e2bd79d901ee9d'), '修复巅值0.4kw上限条目已下线');
 // 明日香主题包固件已按主人要求改成原群友包的包，条目名/备注不变；群友包条目已下线
 const asuka = x.PROFILES['MZMIX2024'].items.find(i => i.label === 'TFT · 明日香主题包');
@@ -398,6 +398,22 @@ assert.equal(v15.size, 392968, 'v15 菜单配套大小');
 assert.equal(v15.b64, 1, 'v15 菜单配套 base64 资产');
 assert.ok(!items.some(i => i.label === 'DIS · v14 TFT R4 菜单配套' || i.sha === '77c36de59ecd2dcea6e660bf70fddbd4611982922536879fa5ba96feeff4fd5c'), '旧 v14 菜单配套条目已替换');
 assert.ok(x.PROFILES['MZMIX2024'].note.includes('DIS v15 TFT R4'), '方案 note 同步 v15');
+const v16 = x.PROFILES['MZMIX2024'].items.find(i => i.label === 'DIS · v16 档位联动版');
+assert.ok(v16, '24 MZMIX v16 档位联动版条目');
+assert.equal(v16.kind, 'DIS', 'v16 档位联动版 DIS');
+assert.equal(v16.file, 'DIS_MZMIX24_v16_menu_blueEncrypt.bin', 'v16 档位联动版文件名');
+assert.equal(v16.sha, '1e0b278cfedb92f3fead67724356ae91ec49d590ce4b370ae2f4563a67ce9654', 'v16 档位联动版 SHA');
+assert.equal(v16.size, 392968, 'v16 档位联动版大小');
+assert.equal(v16.b64, 1, 'v16 档位联动版 base64 资产');
+assert.ok(v16.sub.includes('无超速提醒'), 'v16 明示无超速提醒');
+const v20 = x.PROFILES['MZMIX2024'].items.find(i => i.label === 'TFT · v20.0 档位联动版');
+assert.ok(v20, '24 MZMIX v20.0 档位联动版条目');
+assert.equal(v20.kind, 'TFT', 'v20.0 档位联动版 TFT');
+assert.equal(v20.file, 'TFT_Z019CYX25E8C8297_v341_practical_v20_0_blueEncrypt.bin', 'v20.0 档位联动版文件名');
+assert.equal(v20.sha, '9ea34e6b274bc522cd585208892dea8239584e2fa6f7cfcac8a3cd9573b61777', 'v20.0 档位联动版 SHA');
+assert.equal(v20.size, 1812784, 'v20.0 档位联动版大小');
+assert.equal(v20.b64, 1, 'v20.0 档位联动版 base64 资产');
+assert.ok(x.PROFILES['MZMIX2024'].note.includes('DIS v16') && x.PROFILES['MZMIX2024'].note.includes('TFT v20.0'), '方案 note 同步 v16/v20.0');
 assert.deepEqual([...x.fwDecodeB64(new TextEncoder().encode('AAEC\nAw=='))], [0,1,2,3], 'base64 固件解码');
 for (const item of items) {
   assert.match(item.sha, /^[0-9a-f]{64}$/, 'SHA 格式 ' + item.file);
@@ -2012,7 +2028,7 @@ console.log('gzip content-length regression assertions passed');
 // 全面排查修复回归（2026-12-28，SW v97）
 {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("ninebot-web-v129"), 'SW v129');
+  assert.ok(sw.includes("ninebot-web-v130"), 'SW v130');
   assert.ok(sw.includes('index precache failed, keep old SW'), 'index预缓存失败不skipWaiting');
   assert.ok(sw.includes('ignoreSearch: isNavigate'), 'ignoreSearch只用于导航');
   assert.ok(sw.includes("bustCache ? 'no-store' : 'no-cache'"), '?r=直通网络/revalidate no-cache');
@@ -2047,7 +2063,7 @@ assert.ok(html.includes("rej.stage==='TFT IAP BEGIN'&&rej.status===6") && html.i
   'TFT BEGIN status=6等待递增重试');
 assert.ok(html.includes('lastIapReject={stage,status:resp[6]'),
   'IAP拒绝记录stage/status供判别');
-assert.ok(html.includes('NB_SW_VERSION=129') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
+assert.ok(html.includes('NB_SW_VERSION=130') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
 assert.ok(html.includes("addEventListener('pageshow',checkSwUpdate)") && html.includes("addEventListener('online',checkSwUpdate)"), 'SW可见/回前台/联网检查');
 assert.ok(html.includes('id="btnSwReload"') && html.includes('不会自动刷新'), 'SW横幅立即刷新不自动刷');
 assert.ok(!html.includes('btnSwDismiss') && !html.includes('暂不刷新') && !html.includes('ninebot-sw-dismissed') && html.includes("u.searchParams.set('r',Date.now())") && html.includes('v<=NB_SW_VERSION'), 'SW横幅无暂不刷新、刷新带?r=绕旧缓存、已是新版不误报');
