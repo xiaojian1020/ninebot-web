@@ -1174,7 +1174,7 @@ assert.ok(html.includes("WS_PV_THEMES.silver.wall=wsClassicWallUrl('silver')"), 
 assert.ok(!html.includes('未选图保留原壁纸'), '无保留原壁纸例外文案');
 assert.ok(html.includes('const src=wsPreviewWallSrc();'), '快换未选图用预览图同源');
 assert.ok(html.includes('wsCompressWall(img,w,h,22128)'), '快换完整压缩链且预算调回最高22128');
-assert.ok(html.includes('[128,96,64,48,32,24,16,12,8]'), '压缩链调色板降至8色');
+assert.ok(html.includes('[256,192,128,96,64,48,32,24,16,12,8]'), '压缩链调色板降至8色');
 assert.ok(html.includes("0x0820:'inner'") && html.includes("0x1865:'inner'") && html.includes("0x0061:'inner'"), 'RGB菜单映射含赤刃/自定义模板');
 assert.ok(html.includes('银灰主题需蓄能喷射模式'), '银灰非蓄能明确报错');
 assert.ok(html.includes('B_if_nosGate_regardless_of_silver'), 'B补丁键名正确');
@@ -2028,7 +2028,7 @@ console.log('gzip content-length regression assertions passed');
 // 全面排查修复回归（2026-12-28，SW v97）
 {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("ninebot-web-v131"), 'SW v131');
+  assert.ok(sw.includes("ninebot-web-v132"), 'SW v132');
   assert.ok(sw.includes('index precache failed, keep old SW'), 'index预缓存失败不skipWaiting');
   assert.ok(sw.includes('ignoreSearch: isNavigate'), 'ignoreSearch只用于导航');
   assert.ok(sw.includes("bustCache ? 'no-store' : 'no-cache'"), '?r=直通网络/revalidate no-cache');
@@ -2063,7 +2063,7 @@ assert.ok(html.includes("rej.stage==='TFT IAP BEGIN'&&rej.status===6") && html.i
   'TFT BEGIN status=6等待递增重试');
 assert.ok(html.includes('lastIapReject={stage,status:resp[6]'),
   'IAP拒绝记录stage/status供判别');
-assert.ok(html.includes('NB_SW_VERSION=131') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
+assert.ok(html.includes('NB_SW_VERSION=132') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
 assert.ok(html.includes("addEventListener('pageshow',checkSwUpdate)") && html.includes("addEventListener('online',checkSwUpdate)"), 'SW可见/回前台/联网检查');
 assert.ok(html.includes('id="btnSwReload"') && html.includes('不会自动刷新'), 'SW横幅立即刷新不自动刷');
 assert.ok(!html.includes('btnSwDismiss') && !html.includes('暂不刷新') && !html.includes('ninebot-sw-dismissed') && html.includes("u.searchParams.set('r',Date.now())") && html.includes('v<=NB_SW_VERSION'), 'SW横幅无暂不刷新、刷新带?r=绕旧缓存、已是新版不误报');
