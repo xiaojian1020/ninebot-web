@@ -62,7 +62,7 @@ globalThis.location = { search: '' };
 
 const cut = script.indexOf('(function init(){');
 eval(script.slice(0, cut) +
-  ';globalThis.__x={md5,bytesToHex,Lighting,StandbyLight,PowerPeak,srgbToLed,ledToSrgb,encodeLedColors,decodeLedColors,encodeStandbyColors,quantize565Led,expand565Channel,standbyBreathBrightness,standbyRainbowLed,standbyPreviewRgb,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,forgetKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,fwDecodeB64,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsApplyVoltDefault,wsVerifyFinalPackage,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v},runFlash,progressUi,acquireWakeLock,getFlashLock:()=>flashLockKind,setFlashLock:v=>{flashLockKind=v},getOta:()=>otaInProgress,loadResume,saveResume,clearResume,dismissResume,modalConfirm,getGenerateBusy:()=>generateBusy,setGenerateBusy:v=>{generateBusy=v},getRescueStarting:()=>rescueStarting,mz3SerialOk,mz3NitroReadFrame,mz3NitroIsU16,mz3NitroIsGear,mz3NitroGearReg,mz3LightConfigVals,mz3LightGenerateFromBase,MZ3_LIGHT_BASE,MZ3_SPEED_PATCH,wsTeaDecrypt,wsCrc32,currentMaxA};');
+  ';globalThis.__x={md5,bytesToHex,Lighting,StandbyLight,PowerPeak,srgbToLed,ledToSrgb,encodeLedColors,decodeLedColors,encodeStandbyColors,quantize565Led,expand565Channel,standbyBreathBrightness,standbyRainbowLed,standbyPreviewRgb,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,forgetKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,fwDecodeB64,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsApplyVoltDefault,wsVerifyFinalPackage,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v},runFlash,progressUi,acquireWakeLock,getFlashLock:()=>flashLockKind,setFlashLock:v=>{flashLockKind=v},getOta:()=>otaInProgress,loadResume,saveResume,clearResume,dismissResume,modalConfirm,getGenerateBusy:()=>generateBusy,setGenerateBusy:v=>{generateBusy=v},getRescueStarting:()=>rescueStarting,mz3SerialOk,mz3NitroReadFrame,mz3NitroIsU16,mz3NitroIsGear,mz3NitroGearReg,mz3LightConfigVals,mz3LightGenerateFromBase,MZ3_LIGHT_BASE,MZ3_SPEED_PATCH,wsTeaDecrypt,wsCrc32,currentMaxA,DUAL_WALL,dualPackContainer,dualVerifyContainer,dualChoosePair,dualCompBudget,wsPackLzpi,wsPaletteQuantize,wsLzoEncodeOptimal,wsVerifyWallLzpi};');
 const x = globalThis.__x;
 
 assert.equal(x.bytesToHex(x.md5(new TextEncoder().encode('abc'))),
@@ -1110,8 +1110,8 @@ console.log('bluetooth stability assertions passed');
 assert.ok(html.includes('wsWallRequest(119,i%win,chunk,4)'), '快换分包ack应答4字节');
 assert.ok(!html.includes('wsWallRequest(119,i%win,chunk,7)'), '快换ack不再误写7字节');
 assert.ok(html.includes('wsWallRequest(139,5,new Uint8Array([0x4d,0x5a,0x50,0x34,1,0]),1)'), '启用新壁纸cmd139');
-assert.ok(html.includes('快换壁纸回帧不符'), '回帧不符日志带帧信息');
-assert.ok(html.includes('快换壁纸无回帧'), '无回帧超时日志区分');
+assert.ok(html.includes("label+'回帧不符") && html.includes("label=label||'快换壁纸'"), '回帧不符日志带帧信息（标签区分快换/双图）');
+assert.ok(html.includes("label+'无回帧"), '无回帧超时日志区分');
 assert.ok(!html.includes("log('快换壁纸失败：'"), '快换失败日志不重复');
 assert.ok(rawHtml.includes('#workshopCard .row button,#logCard .row button{flex:1 1 calc(50% - 5px)'), '工坊/日志按钮两列');
 assert.ok(rawHtml.includes('#logCard .row{padding-right:52px'), '日志行给回顶部留位');
@@ -2028,7 +2028,7 @@ console.log('gzip content-length regression assertions passed');
 // 全面排查修复回归（2026-12-28，SW v97）
 {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("ninebot-web-v132"), 'SW v132');
+  assert.ok(sw.includes("ninebot-web-v133"), 'SW v133');
   assert.ok(sw.includes('index precache failed, keep old SW'), 'index预缓存失败不skipWaiting');
   assert.ok(sw.includes('ignoreSearch: isNavigate'), 'ignoreSearch只用于导航');
   assert.ok(sw.includes("bustCache ? 'no-store' : 'no-cache'"), '?r=直通网络/revalidate no-cache');
@@ -2177,3 +2177,55 @@ assert.ok(html.includes('高斯 sigma'), '高斯柔化候选');
 assert.ok(html.includes('[8,5,4,3]'), '色阶档删冗余7/6');
 assert.ok(html.includes('wsCompressWall(img,w,h,22128)') && html.includes('wsCompressWall(wallImg,w,h,22160)') && html.includes('const budget=cfg.mode===1?22160:30298;') && !html.includes('14080'), '生成预算22-30KB、快换保持最高22128');
 console.log('workshop quality regression assertions passed');
+
+// 双图推图（主页120x160+音乐216x96，MZD2 容器 slot5）：入口/容器/选档/协议骨架
+assert.ok(html.includes('id="dualHomeFile"') && html.includes('id="dualMusicFile"')
+  && html.includes('id="dualSend"') && html.includes('id="dualDisable"')
+  && html.includes('双图推图（主页 + 音乐）') && html.includes('同槽互覆'), '双图入口与互覆提示');
+assert.ok(html.includes('dualWallInit();') && html.includes('async function dualAction(disableOnly)'), '双图绑定与带锁入口');
+assert.equal(x.DUAL_WALL.magic, 'MZD2', '双图魔数 MZD2');
+assert.equal(x.DUAL_WALL.slotSize, 22184, '双图 slot5 固定 22184');
+assert.equal(x.dualCompBudget(), 22052, '双图压缩预算 22184-32-4-96');
+{
+  const mkRaw=(w,h,seed)=>{ const raw=new Uint8Array(w*h*2);
+    for(let y=0;y<h;y++)for(let xx=0;xx<w;xx++){
+      const v=((Math.round(31*xx/w)+seed)%32<<11)|(Math.round(63*y/h)<<5)|(Math.round(31*(xx+y)/(w+h))&31);
+      const i=(y*w+xx)*2; raw[i]=v&255; raw[i+1]=v>>8; }
+    return raw; };
+  const homeRaw=x.wsPaletteQuantize(mkRaw(120,160,3),64);
+  const musicRaw=x.wsPaletteQuantize(mkRaw(216,96,9),64);
+  const homeLzpi=x.wsPackLzpi(homeRaw,120,160,x.wsLzoEncodeOptimal(homeRaw,128));
+  const musicLzpi=x.wsPackLzpi(musicRaw,216,96,x.wsLzoEncodeOptimal(musicRaw,128));
+  const box=x.dualPackContainer(homeLzpi,musicLzpi);
+  assert.equal(box.length,22184,'容器整包 22184');
+  assert.equal(new TextDecoder().decode(box.subarray(0,4)),'MZD2','容器魔数');
+  assert.equal(new TextDecoder().decode(box.subarray(22180)),'MZD2','容器尾标');
+  const dv=new DataView(box.buffer);
+  assert.equal(box[4],1,'容器版本1'); assert.equal(box[5],3,'容器 flags 双图在');
+  assert.equal(dv.getUint16(6,true),32,'容器头长32');
+  assert.equal(dv.getUint32(8,true),32,'主页图偏移32');
+  assert.equal(dv.getUint32(12,true),homeLzpi.length,'主页图长度');
+  assert.equal(dv.getUint16(16,true),120,'主页宽120'); assert.equal(dv.getUint16(18,true),160,'主页高160');
+  assert.equal(dv.getUint32(20,true),32+homeLzpi.length,'音乐图紧随主页图');
+  assert.equal(dv.getUint16(28,true),216,'音乐宽216'); assert.equal(dv.getUint16(30,true),96,'音乐高96');
+  const info=x.dualVerifyContainer(box);
+  assert.ok(info.pad>=0,'容器填充非负');
+  for(const [off,len,w,h,raw] of [[info.homeOff,info.homeLen,120,160,homeRaw],[info.musicOff,info.musicLen,216,96,musicRaw]]){
+    const lzpi=box.subarray(off,off+len);
+    x.wsVerifyWallLzpi(lzpi,w,h);
+    const dec=x.wsLzoDecodeCount(lzpi.subarray(48),w*h*2);
+    assert.deepEqual([...dec.data],[...raw],'双图子图 LZPI 解码逐字节 '+w+'x'+h);
+    assert.equal(dec.counts.M1,0,'零 M1'); assert.equal(dec.counts.FLR,0,'零 FLR');
+  }
+  const bad=Uint8Array.from(box); bad[0]=0;
+  assert.throws(()=>x.dualVerifyContainer(bad),/自检失败/,'坏魔数容器拦截');
+  const mk=(comp,mse,label)=>({comp:new Uint8Array(comp),mse,label,raw:new Uint8Array(4)});
+  const pair=x.dualChoosePair([mk(20000,1,'h-hi'),mk(8000,50,'h-lo')],[mk(9000,1,'m-hi'),mk(6000,40,'m-lo')],22052);
+  assert.ok(pair&&pair.total<=22052,'联合选档塞进预算自动降档');
+  assert.equal(x.dualChoosePair([mk(30000,1,'h')],[mk(30000,1,'m')],22052),null,'无组合时返回 null 走柔化档');
+}
+assert.ok(html.includes("D.magic+'?!'") && html.includes("D.magic+'ST'")
+  && html.includes('dualRequest(D.cmd.begin,5,header,11)')
+  && html.includes('dualRequest(D.cmd.data,i%win,chunk,4)')
+  && html.includes('dualRequest(D.cmd.finish,0,new Uint8Array(0),0)'), '双图探活/状态/BEGIN/DATA/FINISH 同快换路');
+console.log('dual-wall assertions passed');
