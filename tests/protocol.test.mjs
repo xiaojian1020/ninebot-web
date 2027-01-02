@@ -62,7 +62,7 @@ globalThis.location = { search: '' };
 
 const cut = script.indexOf('(function init(){');
 eval(script.slice(0, cut) +
-  ';globalThis.__x={md5,bytesToHex,Lighting,StandbyLight,PowerPeak,srgbToLed,ledToSrgb,encodeLedColors,decodeLedColors,encodeStandbyColors,quantize565Led,expand565Channel,standbyBreathBrightness,standbyRainbowLed,standbyPreviewRgb,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,forgetKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,fwDecodeB64,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsApplyVoltDefault,wsVerifyFinalPackage,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v},runFlash,progressUi,acquireWakeLock,getFlashLock:()=>flashLockKind,setFlashLock:v=>{flashLockKind=v},getOta:()=>otaInProgress,loadResume,saveResume,clearResume,dismissResume,modalConfirm,getGenerateBusy:()=>generateBusy,setGenerateBusy:v=>{generateBusy=v},getRescueStarting:()=>rescueStarting,mz3SerialOk,mz3NitroReadFrame,mz3NitroIsU16,mz3NitroIsGear,mz3NitroGearReg,mz3LightConfigVals,mz3LightGenerateFromBase,MZ3_LIGHT_BASE,MZ3_SPEED_PATCH,wsTeaDecrypt,wsCrc32,currentMaxA,DUAL_WALL,dualPackContainer,dualVerifyContainer,dualChoosePair,dualCompBudget,wsPackLzpi,wsPaletteQuantize,wsLzoEncodeOptimal,wsVerifyWallLzpi};');
+  ';globalThis.__x={md5,bytesToHex,Lighting,StandbyLight,PowerPeak,srgbToLed,ledToSrgb,encodeLedColors,decodeLedColors,encodeStandbyColors,quantize565Led,expand565Channel,standbyBreathBrightness,standbyRainbowLed,standbyPreviewRgb,DisplayCap,firmwareLabelBySha,REMOVED_TFT_SHA256,PROFILES,Bfg,rescueCatalog,rescueDefaultItem,mcuFirmwareIssue,storeKey,savedKeyFor,hasPersistedKey,forgetKey,WS_NEW_THEMES,WS_PV_THEMES,wsApplyNewTheme,ws565,WS_DESC_OFF,WS_MENU_TABLE_OFF,WS_LABEL_OFF,wsRgb,wsApplyRgbDescriptor,wsDarkenHex,wsNosInspect,wsNosPatch,wsNosHeaderCrcOf,wsNosEncMovw,wsNosVaToOff,WS_NOS,lastSetting,saveLastSetting,FW_STALL_TIMEOUT,fwDecodeB64,wsLzoEncode,wsLzoDecodeCount,wsApplyWeatherShield,WS_WEATHER_WARN_OFF,wsApplyVoltDefault,wsVerifyFinalPackage,wsSampledCrc32,healthJudge,errText,BleClient,client,wsLink,stopWsLink,waitForBleIdle,storedDeviceName,rememberDeviceName,sleep,setOtaForTest:v=>{otaInProgress=v},runFlash,progressUi,acquireWakeLock,getFlashLock:()=>flashLockKind,setFlashLock:v=>{flashLockKind=v},getOta:()=>otaInProgress,loadResume,saveResume,clearResume,dismissResume,modalConfirm,getGenerateBusy:()=>generateBusy,setGenerateBusy:v=>{generateBusy=v},getRescueStarting:()=>rescueStarting,mz3SerialOk,mz3NitroReadFrame,mz3NitroIsU16,mz3NitroIsGear,mz3NitroGearReg,mz3LightConfigVals,mz3LightGenerateFromBase,MZ3_LIGHT_BASE,MZ3_SPEED_PATCH,wsTeaDecrypt,wsCrc32,currentMaxA,DUAL_WALL,dualPackContainer,dualVerifyContainer,dualChoosePair,dualCompBudget,wsWallRequest,wsPackLzpi,wsPaletteQuantize,wsLzoEncodeOptimal,wsVerifyWallLzpi};');
 const x = globalThis.__x;
 
 assert.equal(x.bytesToHex(x.md5(new TextEncoder().encode('abc'))),
@@ -1122,7 +1122,7 @@ assert.ok(html.includes('id="wsWallNote"')||rawHtml.includes('id="wsWallNote"'),
 assert.ok(html.includes('btn.disabled=!sup.ok||globalLockActive()'), '不支持快换时发送按钮禁用');
 assert.ok(html.includes('或直接用上方生成固件刷入换壁纸'), '不支持时指明生成刷写替代路径');
 assert.ok(!html.includes('7471476'), '236x114无版本标识不硬编');
-assert.ok(html.includes('f[6]===expectIdx0&&f[2]===respLen'), '快换回帧严格idx+len过滤杂帧');
+assert.ok(html.includes('f[6]===expectIdx0&&(f[2]===respLen||(tlv138&&f[2]===14))'), '快换/双图回帧严格idx+len过滤杂帧，138另接受原厂14B TLV');
 assert.ok(rawHtml.includes('scale(.42)'), '悬浮预览缩小不压按钮');
 assert.ok(html.includes('Math.floor(Math.max(0,el.scrollTop-10)/lh)*lh'), '日志滚动对齐行高');
 assert.ok(html.includes('async function wsWallAction(restore)'), '快换统一入口带锁');
@@ -2028,7 +2028,7 @@ console.log('gzip content-length regression assertions passed');
 // 全面排查修复回归（2026-12-28，SW v97）
 {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.ok(sw.includes("ninebot-web-v134"), 'SW v134');
+  assert.ok(sw.includes("ninebot-web-v135"), 'SW v135');
   assert.ok(sw.includes('index precache failed, keep old SW'), 'index预缓存失败不skipWaiting');
   assert.ok(sw.includes('ignoreSearch: isNavigate'), 'ignoreSearch只用于导航');
   assert.ok(sw.includes("bustCache ? 'no-store' : 'no-cache'"), '?r=直通网络/revalidate no-cache');
@@ -2063,7 +2063,7 @@ assert.ok(html.includes("rej.stage==='TFT IAP BEGIN'&&rej.status===6") && html.i
   'TFT BEGIN status=6等待递增重试');
 assert.ok(html.includes('lastIapReject={stage,status:resp[6]'),
   'IAP拒绝记录stage/status供判别');
-assert.ok(html.includes('NB_SW_VERSION=134') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
+assert.ok(html.includes('NB_SW_VERSION=135') && html.includes('setInterval(checkSwUpdate,5*60*1000)'), 'SW周期检查');
 assert.ok(html.includes("addEventListener('pageshow',checkSwUpdate)") && html.includes("addEventListener('online',checkSwUpdate)"), 'SW可见/回前台/联网检查');
 assert.ok(html.includes('id="btnSwReload"') && html.includes('不会自动刷新'), 'SW横幅立即刷新不自动刷');
 assert.ok(!html.includes('btnSwDismiss') && !html.includes('暂不刷新') && !html.includes('ninebot-sw-dismissed') && html.includes("u.searchParams.set('r',Date.now())") && html.includes('v<=NB_SW_VERSION'), 'SW横幅无暂不刷新、刷新带?r=绕旧缓存、已是新版不误报');
@@ -2229,3 +2229,27 @@ assert.ok(html.includes("D.magic+'?!'") && html.includes("D.magic+'ST'")
   && html.includes("dualRequest(D.cmd.data,i%win,chunk,4,'DATA119包'+i)")
   && html.includes("dualRequest(D.cmd.finish,0,new Uint8Array(0),0,'FINISH120')"), '双图探活/状态/BEGIN/DATA/FINISH 同快换路');
 console.log('dual-wall assertions passed');
+
+// 2027-01-02 实车日志回归：138 探活回原厂 file_res_query 14B TLV
+// 帧=5a a5 0e 23 3e 8a 05 03 01 04 <code> 02 02 3f 21 03 01 00（日志截断于 03，
+// 末两字节按固件 TLV 结构 [03 01 state=0] 还原）。旧版期望 len=6 把它判不符→5秒超时；
+// 新版应接受并解析：探活快速报「固件未确认」，ST 按未启用，6B OK 照常通过。
+{
+  const enc=new TextEncoder(), dec=new TextDecoder();
+  const tlv=code=>new Uint8Array([0x5a,0xa5,14,0x23,0x3e,138,5,3,1,4,...enc.encode(code),2,2,0x3f,0x21,3,1,0]);
+  const ok6=code=>new Uint8Array([0x5a,0xa5,6,0x23,0x3e,138,5,...enc.encode(code+'OK')]);
+  let reply=null;
+  x.client.boardFrame=(b,c,i,d)=>new Uint8Array([0x5a,0xa5,d.length,0x3e,b,c,i,...d]);
+  x.client.exchange=async(frame,filter)=>{ if(filter(reply)) return reply; throw new Error('车辆响应超时'); };
+  reply=tlv('MZD2');
+  await assert.rejects(()=>x.wsWallRequest(138,5,enc.encode('MZD2?!'),6,'双图推图'),/固件未确认/,'双图探活TLV快速报错不超时');
+  reply=tlv('MZPI');
+  await assert.rejects(()=>x.wsWallRequest(138,5,enc.encode('MZPI?!'),6,'快换壁纸'),/固件未确认/,'快换探活TLV快速报错不超时');
+  reply=tlv('MZD2');
+  assert.equal(dec.decode(await x.wsWallRequest(138,5,enc.encode('MZD2ST'),6,'双图推图')),'MZD2--','ST经TLV按未启用');
+  reply=ok6('MZD2');
+  assert.equal(dec.decode(await x.wsWallRequest(138,5,enc.encode('MZD2?!'),6,'双图推图')),'MZD2OK','overlay 6B OK照常通过');
+  reply=tlv('MZP5');
+  await assert.rejects(()=>x.wsWallRequest(138,5,enc.encode('MZD2?!'),6,'双图推图'),/资源标识不符/,'TLV code不符拦截');
+}
+console.log('wall 138 TLV assertions passed');
